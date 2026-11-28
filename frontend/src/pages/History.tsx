@@ -42,7 +42,7 @@ export function HistoryPage() {
     staleTime: 20_000,
   });
 
-  const rows = (data?.rows ?? []) as TxnRow[];
+  const rows = (data?.rows ?? []) as unknown as TxnRow[];
 
   const exportCsv = () => {
     if (!activeFirmId) return;

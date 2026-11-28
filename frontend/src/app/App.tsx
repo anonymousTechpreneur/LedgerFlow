@@ -2,7 +2,7 @@
  * Root application shell: auth guard, routing, bottom nav.
  */
 import { useState, useEffect } from 'react';
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthContext, type AuthState, loadAuthFromStorage, saveAuthToStorage, clearAuthStorage } from '../lib/auth';
 import { initSync } from '../lib/sync';
 import { BottomNav } from '../components/BottomNav';

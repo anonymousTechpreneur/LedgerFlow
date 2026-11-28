@@ -4,13 +4,11 @@
 import { logout } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useNavigate } from 'react-router-dom';
-import { Card, Button, SectionHeader, AlertBar } from '../components/ui';
-import { useState } from 'react';
+import { Card, Button, SectionHeader } from '../components/ui';
 
 export function SettingsPage() {
   const { username, businessId, activeFirmId, clearAuth } = useAuth();
   const navigate = useNavigate();
-  const [msg, setMsg] = useState<string | null>(null);
 
   const handleLogout = async () => {
     try {
@@ -29,8 +27,6 @@ export function SettingsPage() {
   return (
     <div className="space-y-6 pb-24">
       <SectionHeader title="Settings" />
-
-      {msg && <AlertBar level="info" text={msg} />}
 
       {/* Profile */}
       <Card className="p-4 space-y-2">

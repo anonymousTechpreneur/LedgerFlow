@@ -3,7 +3,7 @@
  */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search, AlertTriangle, Download } from 'lucide-react';
+import { Search, AlertTriangle } from 'lucide-react';
 import { runQuery } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Card, EmptyState, Spinner, SectionHeader, Badge } from '../components/ui';
@@ -34,7 +34,7 @@ export function InventoryPage() {
     staleTime: 30_000,
   });
 
-  const rows = (data?.rows ?? []) as StockRow[];
+  const rows = (data?.rows ?? []) as unknown as StockRow[];
   const filtered = rows.filter((r) =>
     r.product_name.toLowerCase().includes(search.toLowerCase())
   );

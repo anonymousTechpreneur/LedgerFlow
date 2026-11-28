@@ -26,7 +26,7 @@ export function BalancesPage() {
     staleTime: 30_000,
   });
 
-  const rows = (data?.rows ?? []) as BalanceRow[];
+  const rows = (data?.rows ?? []) as unknown as BalanceRow[];
   const filtered = rows.filter((r) =>
     r.party_name.toLowerCase().includes(search.toLowerCase()) ||
     (r.locality ?? '').toLowerCase().includes(search.toLowerCase())

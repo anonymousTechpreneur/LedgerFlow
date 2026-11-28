@@ -1,0 +1,173 @@
+/**
+ * Typed API client using openapi-fetch against LedgerFlow backend.
+ * Base URL is relative in production (same origin via nginx proxy),
+ * and /api in dev (Vite proxy → localhost:8000).
+ */
+import createClient from 'openapi-fetch';
+
+// We use a loose type here — proper types generated from openapi.json at build time.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const api = createClient<any>({ baseUrl: '/' });
+
+// ---- Convenience wrappers ----
+
+export type FirmId = string;
+export type SessionId = string;
+export type PartyId = string;
+
+export interface UtteranceRequest {
+  text: string;
+  speech_source?: string;
+  stt_confidence?: number;
+  active_session_id?: string | null;
+  active_session_version?: number | null;
+  client_request_id: string;
+}
+
+export interface UtteranceResult {
+  run_id: string;
+  trace_id: string;
+  outcome: string;
+  messages: { level: string; text: string }[];
+  active_session: SessionView | null;
+  clarification: ClarificationView | null;
+  answer: Record<string, unknown> | null;
+  transaction: TransactionView | null;
+  transcript: { ignored_segments: string[] } | null;
+  llm_used: boolean;
+}
+
+export interface SessionView {
+  id: string;
+  kind: string;
+  status: string;
+  version: number;
+  ready: boolean;
+  issues: { code: string; severity: string; message: string }[];
+  party: { id: string | null; label: string | null };
+  lines: LineView[];
+  amount_paise: number | null;
+  payments: { mode: string; amount_paise: number }[];
+  open_clarification?: ClarificationView | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LineView {
+  line_id: string;
+  product: { id: string | null; label: string | null };
+  quantity_display: string;
+  unit: string | null;
+  rate_display: string | null;
+  amount_display: string;
+  issues: string[];
+}
+
+export interface ClarificationView {
+  id: string;
+  kind: string;
+  question: string;
+  options: { key: string; label: string; value?: string }[];
+}
+
+export interface TransactionView {
+  id: string;
+  txn_no: string;
+  txn_date: string;
+  kind: string;
+  amount_paise: number;
+}
+
+export interface QueryResult {
+  template: string | null;
+  rows: Record<string, unknown>[];
+  total: number;
+  truncated: boolean;
+  meta: Record<string, unknown>;
+}
+
+/** Submit utterance to pipeline */
+export async function submitUtterance(
+  firmId: FirmId,
+  req: UtteranceRequest,
+): Promise<UtteranceResult> {
+  const { data, error } = await api.POST('/api/v1/firms/{firm_id}/utterances', {
+    params: { path: { firm_id: firmId } },
+    body: req,
+  });
+  if (error) throw new Error(JSON.stringify(error));
+  return data as UtteranceResult;
+}
+
+/** Answer an open clarification */
+export async function answerClarification(
+  clarificationId: string,
+  body: { option_key?: string; value_text?: string; unit?: string },
+): Promise<UtteranceResult> {
+  const { data, error } = await api.POST('/api/v1/clarifications/{clarification_id}/answer', {
+    params: { path: { clarification_id: clarificationId } },
+    body,
+  });
+  if (error) throw new Error(JSON.stringify(error));
+  return data as UtteranceResult;
+}
+
+/** Run template query */
+export async function runQuery(
+  firmId: FirmId,
+  template: string,
+  params: Record<string, unknown> = {},
+): Promise<QueryResult> {
+  const { data, error } = await api.GET('/api/v1/firms/{firm_id}/query', {
+    params: { path: { firm_id: firmId }, query: { template, params: JSON.stringify(params) } },
+  });
+  if (error) throw new Error(JSON.stringify(error));
+  return data as QueryResult;
+}
+
+/** Fetch capabilities */
+export async function getCapabilities() {
+  const { data, error } = await api.GET('/api/v1/capabilities', {});
+  if (error) throw new Error(JSON.stringify(error));
+  return data;
+}
+
+/** Login */
+export async function login(username: string, password: string) {
+  const form = new URLSearchParams({ username, password });
+  const resp = await fetch('/api/v1/auth/login', { method: 'POST', body: form, credentials: 'include' });
+  if (!resp.ok) throw new Error('Login failed');
+  return resp.json();
+}
+
+/** Logout */
+export async function logout() {
+  await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
+}
+
+/** Transcribe audio blob via Google STT */
+export async function transcribeAudio(firmId: FirmId, blob: Blob): Promise<{ text: string; confidence: number }> {
+  const form = new FormData();
+  form.append('file', blob, 'recording.wav');
+  const resp = await fetch(`/api/v1/firms/${firmId}/transcribe`, {
+    method: 'POST',
+    body: form,
+    credentials: 'include',
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.detail || 'Transcription failed');
+  }
+  return resp.json();
+}
+
+/** Format paise as ₹ string */
+export function formatINR(paise: number): string {
+  const rupees = paise / 100;
+  return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(rupees);
+}
+
+/** Generate a random 16-char client request ID */
+export function newRequestId(): string {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+}

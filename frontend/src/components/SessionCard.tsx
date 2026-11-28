@@ -2,7 +2,7 @@
  * SessionView card: displays a draft session with lines, issues, and voice input.
  */
 import { useState } from 'react';
-import { CheckCircle, AlertTriangle, Trash2 } from 'lucide-react';
+import { CheckCircle, Trash2 } from 'lucide-react';
 import { type SessionView, type UtteranceResult, submitUtterance, newRequestId, formatINR } from '../lib/api';
 import { VoiceButton } from './VoiceButton';
 import { ClarificationModal } from './ClarificationModal';
@@ -18,7 +18,7 @@ export function SessionCard({ session, firmId, onUpdate }: Props) {
   const [inputText, setInputText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [clarification, setClarification] = useState(session.clarification ?? null);
+  const [clarification, setClarification] = useState(session.open_clarification ?? null);
 
   const submit = async (text: string, source = 'wispr_dictation', conf?: number) => {
     if (!text.trim()) return;
