@@ -33,8 +33,7 @@ TEMPLATES: dict[str, str] = {
             AND le.firm_id = :firm_id
             AND le.voided_at IS NULL
         WHERE p.business_id = :business_id
-          AND p.firm_id = :firm_id
-          AND p.deleted_at IS NULL
+          AND p.is_active = TRUE
         GROUP BY p.id, p.name, p.locality
         ORDER BY ABS(COALESCE(SUM(le.amount_paise), 0)) DESC
         LIMIT :max_rows
@@ -72,8 +71,7 @@ TEMPLATES: dict[str, str] = {
             AND sm.firm_id = :firm_id
             AND sm.voided_at IS NULL
         WHERE p.business_id = :business_id
-          AND p.firm_id = :firm_id
-          AND p.deleted_at IS NULL
+          AND p.is_active = TRUE
         GROUP BY p.id, p.name, p.base_unit
         ORDER BY p.name
         LIMIT :max_rows
@@ -92,8 +90,7 @@ TEMPLATES: dict[str, str] = {
             AND sm.firm_id = :firm_id
             AND sm.voided_at IS NULL
         WHERE p.business_id = :business_id
-          AND p.firm_id = :firm_id
-          AND p.deleted_at IS NULL
+          AND p.is_active = TRUE
         GROUP BY p.id, p.name, p.base_unit, p.low_stock_threshold
         HAVING COALESCE(SUM(sm.delta_base), 0) <= COALESCE(p.low_stock_threshold, 0)
         ORDER BY quantity_base ASC
@@ -146,9 +143,8 @@ TEMPLATES: dict[str, str] = {
             AND le.firm_id = :firm_id
             AND le.voided_at IS NULL
         WHERE p.business_id = :business_id
-          AND p.firm_id = :firm_id
           AND p.kind = 'CUSTOMER'
-          AND p.deleted_at IS NULL
+          AND p.is_active = TRUE
         GROUP BY p.id, p.name, p.locality
         HAVING COALESCE(SUM(le.amount_paise), 0) < 0
         ORDER BY balance_paise ASC
@@ -167,9 +163,8 @@ TEMPLATES: dict[str, str] = {
             AND le.firm_id = :firm_id
             AND le.voided_at IS NULL
         WHERE p.business_id = :business_id
-          AND p.firm_id = :firm_id
           AND p.kind = 'SUPPLIER'
-          AND p.deleted_at IS NULL
+          AND p.is_active = TRUE
         GROUP BY p.id, p.name, p.locality
         HAVING COALESCE(SUM(le.amount_paise), 0) > 0
         ORDER BY balance_paise DESC

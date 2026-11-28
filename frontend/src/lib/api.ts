@@ -9,6 +9,16 @@ import createClient from 'openapi-fetch';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const api = createClient<any>({ baseUrl: '/' });
 
+api.use({
+  onRequest({ request }) {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) {
+      const csrf = document.cookie.match(/(?:^|;\s*)lf_csrf=([^;]+)/)?.[1];
+      if (csrf) request.headers.set('X-CSRF-Token', decodeURIComponent(csrf));
+    }
+    return request;
+  },
+});
+
 // ---- Convenience wrappers ----
 
 export type FirmId = string;
