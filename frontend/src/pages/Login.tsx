@@ -1,7 +1,7 @@
 /** Login page */
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { login } from '../lib/api';
+import { login, listFirms } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Button, Card, AlertBar, Spinner } from '../components/ui';
 
@@ -19,11 +19,12 @@ export function LoginPage() {
     setError(null);
     try {
       const data = await login(username.trim(), password);
+      const firms = await listFirms().catch(() => []);
       setAuth({
         loggedIn: true,
-        username: data.username ?? username,
-        businessId: data.business_id ?? null,
-        activeFirmId: data.firm_id ?? null,
+        username: data.user?.username ?? username,
+        businessId: data.business?.id ?? null,
+        activeFirmId: firms[0]?.id ?? null,
       });
       navigate('/', { replace: true });
     } catch {

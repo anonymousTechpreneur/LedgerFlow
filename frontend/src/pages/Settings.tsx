@@ -1,14 +1,39 @@
 /**
  * Settings page: profile, firm info, export all data, logout.
  */
-import { logout } from '../lib/api';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { logout, listFirms, createFirm } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useNavigate } from 'react-router-dom';
 import { Card, Button, SectionHeader } from '../components/ui';
 
 export function SettingsPage() {
-  const { username, businessId, activeFirmId, clearAuth } = useAuth();
+  const { username, businessId, activeFirmId, setAuth, clearAuth } = useAuth();
   const navigate = useNavigate();
+  const qc = useQueryClient();
+  const [firmName, setFirmName] = useState('');
+  const [firmCode, setFirmCode] = useState('');
+  const [firmErr, setFirmErr] = useState<string | null>(null);
+
+  const { data: firms = [] } = useQuery({
+    queryKey: ['firms'],
+    queryFn: listFirms,
+  });
+
+  const handleCreateFirm = async () => {
+    if (!firmName.trim() || !firmCode.trim()) return;
+    setFirmErr(null);
+    try {
+      const created = await createFirm(firmName.trim(), firmCode.trim().toUpperCase());
+      setAuth({ activeFirmId: created.id });
+      setFirmName('');
+      setFirmCode('');
+      void qc.invalidateQueries({ queryKey: ['firms'] });
+    } catch {
+      setFirmErr('Failed to create firm');
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -40,9 +65,40 @@ export function SettingsPage() {
       </Card>
 
       {/* Firm */}
-      <Card className="p-4 space-y-2">
+      <Card className="p-4 space-y-3">
         <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Active Firm</p>
-        <p className="text-sm text-slate-700">{activeFirmId ?? 'None selected'}</p>
+        {firms.length > 0 ? (
+          <select
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500"
+            value={activeFirmId ?? ''}
+            onChange={(e) => setAuth({ activeFirmId: e.target.value || null })}
+          >
+            <option value="">Select a firm…</option>
+            {firms.map((f) => (
+              <option key={f.id} value={f.id}>{f.name} ({f.code})</option>
+            ))}
+          </select>
+        ) : (
+          <p className="text-sm text-slate-500">No firms found.</p>
+        )}
+        <div className="flex gap-2 pt-1">
+          <input
+            className="flex-1 rounded-lg border border-slate-300 px-3 py-1.5 text-sm"
+            placeholder="New firm name"
+            value={firmName}
+            onChange={(e) => setFirmName(e.target.value)}
+          />
+          <input
+            className="w-24 rounded-lg border border-slate-300 px-3 py-1.5 text-sm uppercase"
+            placeholder="Code"
+            value={firmCode}
+            onChange={(e) => setFirmCode(e.target.value)}
+          />
+          <Button size="sm" onClick={() => void handleCreateFirm()} disabled={!firmName.trim() || !firmCode.trim()}>
+            Add
+          </Button>
+        </div>
+        {firmErr && <p className="text-xs text-red-600">{firmErr}</p>}
       </Card>
 
       {/* Exports */}

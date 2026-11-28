@@ -144,6 +144,33 @@ export async function login(username: string, password: string) {
   return resp.json();
 }
 
+export interface FirmView {
+  id: string;
+  name: string;
+  code: string;
+  is_active: boolean;
+}
+
+/** List firms */
+export async function listFirms(): Promise<FirmView[]> {
+  const resp = await fetch('/api/v1/firms', { credentials: 'include' });
+  if (!resp.ok) throw new Error('Failed to load firms');
+  return resp.json();
+}
+
+/** Create firm */
+export async function createFirm(name: string, code: string): Promise<FirmView> {
+  const csrf = document.cookie.match(/(?:^|;\s*)lf_csrf=([^;]+)/)?.[1] ?? '';
+  const resp = await fetch('/api/v1/firms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': decodeURIComponent(csrf) },
+    body: JSON.stringify({ name, code }),
+    credentials: 'include',
+  });
+  if (!resp.ok) throw new Error('Failed to create firm');
+  return resp.json();
+}
+
 /** Logout */
 export async function logout() {
   await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
