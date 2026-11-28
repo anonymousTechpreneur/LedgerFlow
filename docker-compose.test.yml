@@ -1,0 +1,6 @@
+services:
+  api:
+    environment:
+      APP_ENV: test
+      LLM_RUNTIME: fake
+      SEED_DEMO: "true"

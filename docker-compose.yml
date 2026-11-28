@@ -1,0 +1,73 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ledgerflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ledgerflow}
+      POSTGRES_DB: ${POSTGRES_DB:-ledgerflow}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ledgerflow}"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://ledgerflow:ledgerflow@db:5432/ledgerflow}
+      DATA_DIR: /data
+    volumes:
+      - apidata:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 5s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      API_UPSTREAM: ${API_UPSTREAM:-api:8000}
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  ollama:
+    image: ollama/ollama
+    profiles: ["local-llm"]
+    volumes:
+      - ollama:/root/.ollama
+
+  backup:
+    build: ./deploy/backup
+    profiles: ["backup"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-ledgerflow}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-ledgerflow}
+      PGDATABASE: ${POSTGRES_DB:-ledgerflow}
+    volumes:
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata: {}
+  apidata: {}
+  ollama: {}
+  backups: {}

@@ -1,0 +1,37 @@
+/* LedgerFlow – Tailwind base */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Custom properties */
+:root {
+  --color-brand: 15 118 110;        /* teal-600 */
+  --color-brand-dark: 13 93 84;     /* teal-700 */
+}
+
+html {
+  font-family: 'Inter', system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Safe-area padding for iPhone notch */
+body {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* PWA full-height */
+#root {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Voice recording animation */
+@keyframes pulse-ring {
+  0%   { transform: scale(1);   opacity: 0.8; }
+  70%  { transform: scale(1.4); opacity: 0;   }
+  100% { transform: scale(1.4); opacity: 0;   }
+}
+.recording-ring {
+  animation: pulse-ring 1.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}

@@ -1,0 +1,571 @@
+business_name: "Demo Business"
+
+firms:
+  - name: "Shree Ganesh Traders"
+    short_code: "SG"
+    aliases: ["shree ganesh", "ganesh firm", "sg"]
+  - name: "Agarwal & Sons Kirana"
+    short_code: "AS"
+    aliases: ["agarwal sons", "kirana", "as"]
+  - name: "Laxmi Wholesale"
+    short_code: "LW"
+    aliases: ["laxmi", "lw"]
+
+parties:
+  - name: "Ram Agarwal"
+    locality: "Station Road"
+    kind: "CUSTOMER"
+    phone: "9876504521"
+    aliases: ["ram station road"]
+  - name: "Ram Agrawal"
+    locality: "Gandhi Chowk"
+    kind: "CUSTOMER"
+    phone: "9876501122"
+    aliases: []
+  - name: "Ram Agarwal Traders"
+    locality: "Mandi"
+    kind: "CUSTOMER"
+    phone: "9876503344"
+    aliases: ["ram traders"]
+  - name: "Shyam Agarwal"
+    locality: "Sadar Bazaar"
+    kind: "CUSTOMER"
+    phone: "9876505566"
+    aliases: []
+  - name: "Shyam Sundar"
+    locality: "Station Road"
+    kind: "CUSTOMER"
+    phone: "9876507788"
+    aliases: []
+  - name: "Mohan Lal Gupta"
+    locality: "Main Market"
+    kind: "CUSTOMER"
+    phone: "9876509900"
+    aliases: []
+  - name: "Mohanlal Sweets"
+    locality: "Bus Stand"
+    kind: "CUSTOMER"
+    phone: "9876511100"
+    aliases: []
+  - name: "Suresh Kirana Store"
+    locality: "Naya Bazaar"
+    kind: "CUSTOMER"
+    phone: "9876522200"
+    aliases: []
+  - name: "Sureshchand Jain"
+    locality: "Sarafa"
+    kind: "CUSTOMER"
+    phone: "9876533300"
+    aliases: []
+  - name: "Rajesh Kumar & Co"
+    locality: "Mandi Gate"
+    kind: "BOTH"
+    phone: "9876544400"
+    aliases: []
+  - name: "Cash Customer"
+    locality: "Counter"
+    kind: "CUSTOMER"
+    phone: ""
+    aliases: ["walkin", "counter"]
+  - name: "Mahesh Trading Co"
+    locality: "Grain Mandi"
+    kind: "SUPPLIER"
+    phone: "9811100001"
+    aliases: []
+  - name: "Mahesh Agencies"
+    locality: "Transport Nagar"
+    kind: "SUPPLIER"
+    phone: "9811100002"
+    aliases: []
+  - name: "Jain Dal Mill"
+    locality: "Industrial Area"
+    kind: "SUPPLIER"
+    phone: "9811100003"
+    aliases: []
+  - name: "Bharat Sugar Agency"
+    locality: "Mandi"
+    kind: "SUPPLIER"
+    phone: "9811100004"
+    aliases: []
+  - name: "Indore Oil Depot"
+    locality: "Bypass Road"
+    kind: "SUPPLIER"
+    phone: "9811100005"
+    aliases: []
+  - name: "Patel Masala Udyog"
+    locality: "GIDC"
+    kind: "SUPPLIER"
+    phone: "9811100006"
+    aliases: []
+  - name: "Gopal Provision Store"
+    locality: "Civil Lines"
+    kind: "CUSTOMER"
+    phone: "9822200001"
+    aliases: []
+  - name: "Vijay General Store"
+    locality: "Subhash Chowk"
+    kind: "CUSTOMER"
+    phone: "9822200002"
+    aliases: []
+  - name: "Anil Kumar & Sons"
+    locality: "Bada Bazaar"
+    kind: "CUSTOMER"
+    phone: "9822200003"
+    aliases: []
+  - name: "Kishan Lal Kirana"
+    locality: "Purani Mandi"
+    kind: "CUSTOMER"
+    phone: "9822200004"
+    aliases: []
+  - name: "Deepak Provision"
+    locality: "Nehru Nagar"
+    kind: "CUSTOMER"
+    phone: "9822200005"
+    aliases: []
+  - name: "Rameshwar Traders"
+    locality: "College Road"
+    kind: "CUSTOMER"
+    phone: "9822200006"
+    aliases: []
+  - name: "Balaji Mart"
+    locality: "Ring Road"
+    kind: "CUSTOMER"
+    phone: "9822200007"
+    aliases: []
+  - name: "Om Prakash Stores"
+    locality: "Laxmi Gate"
+    kind: "CUSTOMER"
+    phone: "9822200008"
+    aliases: []
+
+opening_balances:
+  - firm: "SG"
+    party: "Ram Agarwal"
+    locality: "Station Road"
+    balance_rupees: "12350.00"
+  - firm: "SG"
+    party: "Ram Agrawal"
+    locality: "Gandhi Chowk"
+    balance_rupees: "3200.00"
+  - firm: "AS"
+    party: "Ram Agarwal Traders"
+    locality: "Mandi"
+    balance_rupees: "8000.00"
+  - firm: "SG"
+    party: "Mahesh Trading Co"
+    locality: "Grain Mandi"
+    balance_rupees: "-45000.00"
+  - firm: "SG"
+    party: "Jain Dal Mill"
+    locality: "Industrial Area"
+    balance_rupees: "-22500.00"
+  - firm: "SG"
+    party: "Mohan Lal Gupta"
+    locality: "Main Market"
+    balance_rupees: "6400.00"
+  - firm: "LW"
+    party: "Suresh Kirana Store"
+    locality: "Naya Bazaar"
+    balance_rupees: "15200.00"
+
+products:
+  - name: "Chana Dal"
+    category: "Pulses"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["chana daal"]
+    packs: [{ pack_code: "BORI", qty: 30, unit: "kg" }]
+    opening_stock: { SG: 300, AS: 150, LW: 200 }
+  - name: "Kabuli Chana"
+    category: "Pulses"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["chhole", "chole"]
+    packs: [{ pack_code: "BORI", qty: 30, unit: "kg" }]
+    opening_stock: { SG: 180, AS: 90, LW: 120 }
+  - name: "Kala Chana"
+    category: "Pulses"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["desi chana"]
+    packs: [{ pack_code: "BORI", qty: 30, unit: "kg" }]
+    opening_stock: { SG: 150, AS: 60, LW: 100 }
+  - name: "Besan"
+    category: "Flour"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: false
+    aliases: ["chana besan"]
+    packs: [{ pack_code: "BAG", qty: 25, unit: "kg" }, { pack_code: "PACKET", qty: 500, unit: "g" }]
+    opening_stock: { SG: 200, AS: 80, LW: 150 }
+  - name: "Toor Dal"
+    category: "Pulses"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["arhar", "tuar", "arhar dal"]
+    packs: [{ pack_code: "BORI", qty: 30, unit: "kg" }]
+    opening_stock: { SG: 240, AS: 120, LW: 180 }
+  - name: "Moong Dal"
+    category: "Pulses"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["mung dal"]
+    packs: [{ pack_code: "BORI", qty: 30, unit: "kg" }]
+    opening_stock: { SG: 120, AS: 60, LW: 90 }
+  - name: "Moong Dal Chilka"
+    category: "Pulses"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["chilka moong"]
+    packs: []
+    opening_stock: { SG: 80, AS: 40, LW: 60 }
+  - name: "Masoor Dal"
+    category: "Pulses"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["masur dal"]
+    packs: []
+    opening_stock: { SG: 100, AS: 50, LW: 75 }
+  - name: "Urad Dal"
+    category: "Pulses"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["udad dal"]
+    packs: []
+    opening_stock: { SG: 90, AS: 45, LW: 60 }
+  - name: "Rice Basmati"
+    category: "Rice"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["chawal", "basmati chawal"]
+    packs: [{ pack_code: "BAG", qty: 25, unit: "kg" }]
+    opening_stock: { SG: 500, AS: 200, LW: 300 }
+  - name: "Rice Kolam"
+    category: "Rice"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["chawal", "kolam chawal"]
+    packs: [{ pack_code: "BAG", qty: 25, unit: "kg" }]
+    opening_stock: { SG: 400, AS: 150, LW: 250 }
+  - name: "Rice Sona Masoori"
+    category: "Rice"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["chawal", "sona masoori"]
+    packs: [{ pack_code: "BAG", qty: 25, unit: "kg" }]
+    opening_stock: { SG: 350, AS: 125, LW: 200 }
+  - name: "Sugar"
+    category: "Sweeteners"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["cheeni", "chini"]
+    packs: [{ pack_code: "BORI", qty: 50, unit: "kg" }]
+    opening_stock: { SG: 400, AS: 20, LW: 300 }
+  - name: "Mishri"
+    category: "Sweeteners"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["dhaga mishri"]
+    packs: []
+    opening_stock: { SG: 50, AS: 25, LW: 30 }
+  - name: "Wheat Atta"
+    category: "Flour"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: false
+    aliases: ["aata", "gehu ka aata", "atta"]
+    packs: [{ pack_code: "BAG", qty: 10, unit: "kg" }, { pack_code: "BORI", qty: 50, unit: "kg" }]
+    opening_stock: { SG: 500, AS: 200, LW: 300 }
+  - name: "Maida"
+    category: "Flour"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["refined flour"]
+    packs: [{ pack_code: "BORI", qty: 50, unit: "kg" }]
+    opening_stock: { SG: 200, AS: 100, LW: 150 }
+  - name: "Suji"
+    category: "Flour"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["rava", "sooji"]
+    packs: []
+    opening_stock: { SG: 120, AS: 60, LW: 80 }
+  - name: "Poha"
+    category: "Grains"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["chivda"]
+    packs: []
+    opening_stock: { SG: 150, AS: 70, LW: 100 }
+  - name: "Sabudana"
+    category: "Grains"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["sago"]
+    packs: []
+    opening_stock: { SG: 90, AS: 40, LW: 60 }
+  - name: "Peanuts"
+    category: "Dry Fruits & Nuts"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["moongfali", "singdana"]
+    packs: [{ pack_code: "BORI", qty: 40, unit: "kg" }]
+    opening_stock: { SG: 160, AS: 80, LW: 120 }
+  - name: "Gud"
+    category: "Sweeteners"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["jaggery"]
+    packs: [{ pack_code: "PETI", qty: 20, unit: "kg" }]
+    opening_stock: { SG: 180, AS: 60, LW: 100 }
+  - name: "Jeera"
+    category: "Spices"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["cumin"]
+    packs: []
+    opening_stock: { SG: 60, AS: 30, LW: 40 }
+  - name: "Rai"
+    category: "Spices"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["mustard seeds", "sarson"]
+    packs: []
+    opening_stock: { SG: 70, AS: 35, LW: 50 }
+  - name: "Methi"
+    category: "Spices"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["fenugreek"]
+    packs: []
+    opening_stock: { SG: 50, AS: 25, LW: 35 }
+  - name: "Mustard Oil"
+    category: "Oils"
+    dimension: "VOLUME"
+    display_unit: "l"
+    is_loose: false
+    aliases: ["sarson tel"]
+    packs: [{ pack_code: "TIN", qty: 15, unit: "l" }, { pack_code: "PACKET", qty: 1, unit: "l" }]
+    opening_stock: { SG: 300, AS: 150, LW: 225 }
+  - name: "Soyabean Oil"
+    category: "Oils"
+    dimension: "VOLUME"
+    display_unit: "l"
+    is_loose: false
+    aliases: ["refined oil"]
+    packs: [{ pack_code: "TIN", qty: 15, unit: "l" }, { pack_code: "PACKET", qty: 1, unit: "l" }]
+    opening_stock: { SG: 300, AS: 120, LW: 200 }
+  - name: "Desi Ghee"
+    category: "Dairy"
+    dimension: "VOLUME"
+    display_unit: "l"
+    is_loose: false
+    aliases: ["ghee"]
+    packs: [{ pack_code: "TIN", qty: 15, unit: "l" }, { pack_code: "PACKET", qty: 1, unit: "l" }]
+    opening_stock: { SG: 120, AS: 60, LW: 90 }
+  - name: "Eggs"
+    category: "Dairy & Eggs"
+    dimension: "COUNT"
+    display_unit: "piece"
+    is_loose: false
+    aliases: ["ande"]
+    packs: [{ pack_code: "TRAY", qty: 30, unit: "piece" }]
+    opening_stock: { SG: 600, AS: 300, LW: 450 }
+  - name: "Parle-G"
+    category: "Biscuits"
+    dimension: "COUNT"
+    display_unit: "piece"
+    is_loose: false
+    aliases: ["parle g"]
+    packs: [{ pack_code: "CARTON", qty: 48, unit: "piece" }]
+    opening_stock: { SG: 480, AS: 240, LW: 360 }
+  - name: "Soap"
+    category: "Personal Care"
+    dimension: "COUNT"
+    display_unit: "piece"
+    is_loose: false
+    aliases: ["sabun"]
+    packs: [{ pack_code: "CARTON", qty: 72, unit: "piece" }]
+    opening_stock: { SG: 360, AS: 144, LW: 288 }
+  - name: "Matchbox"
+    category: "Household"
+    dimension: "COUNT"
+    display_unit: "piece"
+    is_loose: false
+    aliases: ["maachis"]
+    packs: [{ pack_code: "PACKET", qty: 10, unit: "piece" }]
+    opening_stock: { SG: 500, AS: 200, LW: 300 }
+  - name: "Haldi"
+    category: "Spices"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: false
+    aliases: ["turmeric", "haldi powder"]
+    packs: [{ pack_code: "PACKET", qty: 200, unit: "g" }]
+    opening_stock: { SG: 80, AS: 40, LW: 60 }
+  - name: "Lal Mirch"
+    category: "Spices"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: false
+    aliases: ["chilli powder", "mirch"]
+    packs: [{ pack_code: "PACKET", qty: 200, unit: "g" }]
+    opening_stock: { SG: 80, AS: 40, LW: 60 }
+  - name: "Dhaniya Powder"
+    category: "Spices"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: false
+    aliases: ["coriander powder", "dhaniya"]
+    packs: [{ pack_code: "PACKET", qty: 200, unit: "g" }]
+    opening_stock: { SG: 80, AS: 40, LW: 60 }
+  - name: "Salt"
+    category: "Spices"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: false
+    aliases: ["namak", "tata namak"]
+    packs: [{ pack_code: "PACKET", qty: 1, unit: "kg" }, { pack_code: "BORI", qty: 50, unit: "kg" }]
+    opening_stock: { SG: 300, AS: 150, LW: 200 }
+  - name: "Tea Powder"
+    category: "Beverages"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: false
+    aliases: ["chai patti"]
+    packs: [{ pack_code: "PACKET", qty: 250, unit: "g" }]
+    opening_stock: { SG: 100, AS: 50, LW: 75 }
+  - name: "Daliya"
+    category: "Grains"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["broken wheat"]
+    packs: []
+    opening_stock: { SG: 60, AS: 30, LW: 40 }
+  - name: "Rajma"
+    category: "Pulses"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["kidney beans"]
+    packs: []
+    opening_stock: { SG: 70, AS: 35, LW: 50 }
+  - name: "Kaju"
+    category: "Dry Fruits & Nuts"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["cashew"]
+    packs: []
+    opening_stock: { SG: 30, AS: 15, LW: 20 }
+  - name: "Badam"
+    category: "Dry Fruits & Nuts"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["almonds"]
+    packs: []
+    opening_stock: { SG: 30, AS: 15, LW: 20 }
+  - name: "Kishmish"
+    category: "Dry Fruits & Nuts"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["raisins"]
+    packs: []
+    opening_stock: { SG: 25, AS: 10, LW: 15 }
+  - name: "Groundnut Oil"
+    category: "Oils"
+    dimension: "VOLUME"
+    display_unit: "l"
+    is_loose: false
+    aliases: ["moongfali tel"]
+    packs: [{ pack_code: "TIN", qty: 15, unit: "l" }]
+    opening_stock: { SG: 150, AS: 75, LW: 105 }
+  - name: "Coconut Oil"
+    category: "Oils"
+    dimension: "VOLUME"
+    display_unit: "l"
+    is_loose: false
+    aliases: ["nariyal tel"]
+    packs: [{ pack_code: "PACKET", qty: 500, unit: "ml" }]
+    opening_stock: { SG: 60, AS: 30, LW: 45 }
+  - name: "Ajwain"
+    category: "Spices"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["carom seeds"]
+    packs: []
+    opening_stock: { SG: 30, AS: 15, LW: 20 }
+  - name: "Saunf"
+    category: "Spices"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["fennel"]
+    packs: []
+    opening_stock: { SG: 40, AS: 20, LW: 30 }
+  - name: "Kali Mirch"
+    category: "Spices"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["black pepper"]
+    packs: []
+    opening_stock: { SG: 20, AS: 10, LW: 15 }
+  - name: "Detergent Powder"
+    category: "Household"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: false
+    aliases: ["surf", "washing powder"]
+    packs: [{ pack_code: "PACKET", qty: 1, unit: "kg" }]
+    opening_stock: { SG: 150, AS: 75, LW: 100 }
+  - name: "Toothpaste"
+    category: "Personal Care"
+    dimension: "COUNT"
+    display_unit: "piece"
+    is_loose: false
+    aliases: ["colgate", "manjan"]
+    packs: [{ pack_code: "BOX", qty: 12, unit: "piece" }]
+    opening_stock: { SG: 120, AS: 60, LW: 96 }
+  - name: "Agarbatti"
+    category: "Household"
+    dimension: "COUNT"
+    display_unit: "piece"
+    is_loose: false
+    aliases: ["incense"]
+    packs: [{ pack_code: "BOX", qty: 12, unit: "piece" }]
+    opening_stock: { SG: 144, AS: 72, LW: 96 }
+  - name: "Maggi Noodles"
+    category: "Snacks"
+    dimension: "COUNT"
+    display_unit: "piece"
+    is_loose: false
+    aliases: ["maggi", "noodles"]
+    packs: [{ pack_code: "CARTON", qty: 48, unit: "piece" }]
+    opening_stock: { SG: 240, AS: 144, LW: 192 }

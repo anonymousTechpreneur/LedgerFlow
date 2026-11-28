@@ -1,0 +1,42 @@
+[importlinter]
+root_package = app
+
+[importlinter:contract:domain_purity]
+name = Domain must remain pure
+type = forbidden
+source_modules =
+    app.domain
+forbidden_modules =
+    sqlalchemy
+    fastapi
+    pydantic_ai
+    httpx
+    app.db
+    app.modules
+    app.api
+
+[importlinter:contract:no_models_in_api]
+name = API routers must not import ORM models
+type = forbidden
+source_modules =
+    app.modules.auth.api
+    app.modules.catalogue.api
+    app.modules.sessions.api
+    app.modules.ledger.api
+    app.modules.queries.api
+    app.modules.intelligence.api
+    app.modules.speech.api
+    app.modules.sync.api
+    app.modules.exports.api
+    app.modules.observability.api
+forbidden_modules =
+    app.db.models
+
+[importlinter:contract:repository_isolation]
+name = Modules must not import another module repository
+type = independence
+modules =
+    app.modules.auth.repository
+    app.modules.catalogue.repository
+    app.modules.sessions.repository
+    app.modules.ledger.repository

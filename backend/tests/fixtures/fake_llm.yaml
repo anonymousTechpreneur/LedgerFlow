@@ -1,0 +1,46 @@
+# Fake LLM fixture responses for FakeRuntime in tests.
+# Each entry maps a normalized utterance prefix to a canned IntentEnvelope JSON.
+# The FakeRuntime loads this file once and matches by prefix.
+
+responses:
+  - match: "new sale"
+    output: |
+      {
+        "actions": [{"type": "OPEN_SESSION", "kind": "SALE", "party_ref": null, "lines": []}],
+        "ignored_segments": []
+      }
+
+  - match: "2 kg aata"
+    output: |
+      {
+        "actions": [{"type": "ADD_LINE", "product_ref": "P:aata", "quantity": "2000", "unit": "g", "rate_paise": null}],
+        "ignored_segments": []
+      }
+
+  - match: "confirm"
+    output: |
+      {
+        "actions": [{"type": "CONFIRM_SESSION"}],
+        "ignored_segments": []
+      }
+
+  - match: "cancel"
+    output: |
+      {
+        "actions": [{"type": "CANCEL_SESSION"}],
+        "ignored_segments": []
+      }
+
+  - match: "balance"
+    output: |
+      {
+        "actions": [{"type": "RUN_QUERY", "template": "PARTY_BALANCE", "params": {}}],
+        "ignored_segments": []
+      }
+
+  - match: ""
+    output: |
+      {
+        "actions": [{"type": "UNCLEAR", "message": "Samajh nahi aaya. Please repeat."}],
+        "ignored_segments": []
+      }
