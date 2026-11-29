@@ -75,7 +75,7 @@ export function SettingsPage() {
           >
             <option value="">Select a firm…</option>
             {firms.map((f) => (
-              <option key={f.id} value={f.id}>{f.name} ({f.code})</option>
+              <option key={f.id} value={f.id}>{f.name} ({f.short_code})</option>
             ))}
           </select>
         ) : (

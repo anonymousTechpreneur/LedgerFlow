@@ -21,7 +21,6 @@ from app.modules.sessions.repository import SessionRepository
 from app.modules.sessions.schemas import (
     ClarificationView,
     SessionLineView,
-    SessionSummary,
     SessionView,
     SlotView,
 )
@@ -43,26 +42,10 @@ class SessionService:
         self._clock = clock
         self._catalogue = catalogue
 
-    def list_open_sessions(self, business_id: UUID, firm_id: UUID) -> list[SessionSummary]:
-        """List open sessions (DRAFT, PAUSED, READY) for a firm."""
+    def list_open_sessions(self, business_id: UUID, firm_id: UUID) -> list[SessionView]:
+        """List complete open draft views for the selected firm."""
         rows = self._repo.list_open_sessions(business_id, firm_id)
-        summaries: list[SessionSummary] = []
-        for row in rows:
-            draft = Draft.model_validate(row.draft)
-            ev = self.evaluate_draft(business_id, row.firm_id, draft)
-            party_label = self._resolve_party_label(business_id, draft.party)
-            summaries.append(
-                SessionSummary(
-                    id=row.id,
-                    kind=row.kind,
-                    status=row.status,
-                    party_label=party_label,
-                    line_count=len(draft.lines),
-                    total_paise=ev.computed.total_paise,
-                    updated_at=row.updated_at,
-                )
-            )
-        return summaries
+        return [self._to_view(business_id, row) for row in rows]
 
     def get_session(self, business_id: UUID, session_id: UUID) -> SessionView:
         """Fetch and evaluate a single draft session."""

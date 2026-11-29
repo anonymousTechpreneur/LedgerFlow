@@ -16,7 +16,6 @@ from app.modules.sessions.schemas import (
     SessionConfirmRequest,
     SessionCreateRequest,
     SessionOpsRequest,
-    SessionSummary,
     SessionVersionRequest,
     SessionView,
 )
@@ -42,13 +41,13 @@ def get_commit_service(request: Request) -> CommitService:
     return CommitService(db=request.state.db, settings=c.settings, clock=c.clock, catalogue=_cat(request))
 
 
-@router.get("/firms/{firm_id}/sessions", response_model=list[SessionSummary])
+@router.get("/firms/{firm_id}/sessions", response_model=list[SessionView])
 def list_sessions(
     firm_id: UUID,
     principal: Principal = Depends(get_current_principal),
     svc: SessionService = Depends(get_session_service),
-) -> list[SessionSummary]:
-    """List open sessions for a firm."""
+) -> list[SessionView]:
+    """List complete open draft sessions for a firm."""
     return svc.list_open_sessions(principal.business_id, firm_id)
 
 

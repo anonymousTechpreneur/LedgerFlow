@@ -20,6 +20,32 @@ class RunRecorder:
     def __init__(self, db: Session) -> None:
         self._db = db
 
+    def start(
+        self,
+        run_id: UUID,
+        business_id: UUID,
+        firm_id: UUID,
+        session_id: UUID | None,
+        utterance_id: UUID | None,
+    ) -> PipelineRun:
+        """Persist the run identity before LLM-call rows refer to it."""
+        row = PipelineRun(
+            id=run_id,
+            business_id=business_id,
+            firm_id=firm_id,
+            session_id=session_id,
+            utterance_id=utterance_id,
+            trace_id=get_trace_id(),
+            outcome="RUNNING",
+            steps=[],
+            duration_ms=0,
+            llm_calls=0,
+            cost_estimate=Decimal("0"),
+        )
+        self._db.add(row)
+        self._db.flush()
+        return row
+
     def record(
         self,
         run_id: UUID,
@@ -35,21 +61,33 @@ class RunRecorder:
         cost_estimate: Decimal = Decimal("0"),
     ) -> PipelineRun:
         """Insert a PipelineRun record."""
-        row = PipelineRun(
-            id=run_id,
-            business_id=business_id,
-            firm_id=firm_id,
-            session_id=session_id,
-            utterance_id=utterance_id,
-            trace_id=get_trace_id(),
-            outcome=outcome,
-            steps=steps,
-            duration_ms=duration_ms,
-            error=error,
-            llm_calls=llm_calls,
-            cost_estimate=cost_estimate,
-        )
-        self._db.add(row)
+        row = self._db.get(PipelineRun, run_id)
+        if row is None:
+            row = PipelineRun(
+                id=run_id,
+                business_id=business_id,
+                firm_id=firm_id,
+                session_id=session_id,
+                utterance_id=utterance_id,
+                trace_id=get_trace_id(),
+                outcome=outcome,
+                steps=steps,
+                duration_ms=duration_ms,
+                error=error,
+                llm_calls=llm_calls,
+                cost_estimate=cost_estimate,
+            )
+            self._db.add(row)
+        else:
+            row.session_id = session_id
+            row.utterance_id = utterance_id
+            row.trace_id = get_trace_id()
+            row.outcome = outcome
+            row.steps = steps
+            row.duration_ms = duration_ms
+            row.error = error
+            row.llm_calls = llm_calls
+            row.cost_estimate = cost_estimate
         self._db.flush()
         return row
 

@@ -49,28 +49,42 @@ export interface UtteranceResult {
 
 export interface SessionView {
   id: string;
+  firm_id: string;
   kind: string;
   status: string;
   version: number;
   ready: boolean;
-  issues: { code: string; severity: string; message: string }[];
+  issues: IssueView[];
+  warnings: IssueView[];
   party: { id: string | null; label: string | null };
   lines: LineView[];
   amount_paise: number | null;
+  total_paise: number | null;
+  note: string | null;
   payments: { mode: string; amount_paise: number }[];
   open_clarification?: ClarificationView | null;
-  created_at: string;
+  committed_txn_id: string | null;
   updated_at: string;
+}
+
+export interface IssueView {
+  code: string;
+  severity: string;
+  path: string;
+  message: string;
+  data: Record<string, unknown>;
 }
 
 export interface LineView {
   line_id: string;
   product: { id: string | null; label: string | null };
-  quantity_display: string;
+  quantity: string | null;
   unit: string | null;
-  rate_display: string | null;
-  amount_display: string;
-  issues: string[];
+  qty_display: string | null;
+  rate_paise: number | null;
+  rate_unit: string | null;
+  amount_paise: number | null;
+  issues: IssueView[];
 }
 
 export interface ClarificationView {
@@ -85,7 +99,7 @@ export interface TransactionView {
   txn_no: string;
   txn_date: string;
   kind: string;
-  amount_paise: number;
+  total_paise: number;
 }
 
 export interface QueryResult {
@@ -94,6 +108,24 @@ export interface QueryResult {
   total: number;
   truncated: boolean;
   meta: Record<string, unknown>;
+}
+
+export interface PartyBalance {
+  party_id: string;
+  party_name: string;
+  party_kind: string;
+  locality: string | null;
+  balance_paise: number;
+  last_activity_at: string | null;
+}
+
+/** Fetch ledger balances for a firm */
+export async function listBalances(firmId: FirmId): Promise<PartyBalance[]> {
+  const { data, error } = await api.GET('/api/v1/firms/{firm_id}/balances', {
+    params: { path: { firm_id: firmId } },
+  });
+  if (error) throw new Error(JSON.stringify(error));
+  return data as PartyBalance[];
 }
 
 /** Submit utterance to pipeline */
@@ -157,7 +189,7 @@ export async function login(username: string, password: string) {
 export interface FirmView {
   id: string;
   name: string;
-  code: string;
+  short_code: string;
   is_active: boolean;
 }
 
@@ -174,7 +206,7 @@ export async function createFirm(name: string, code: string): Promise<FirmView> 
   const resp = await fetch('/api/v1/firms', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': decodeURIComponent(csrf) },
-    body: JSON.stringify({ name, code }),
+    body: JSON.stringify({ name, short_code: code }),
     credentials: 'include',
   });
   if (!resp.ok) throw new Error('Failed to create firm');
@@ -186,12 +218,14 @@ export async function logout() {
   await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'include' });
 }
 
-/** Transcribe audio blob via Google STT */
-export async function transcribeAudio(firmId: FirmId, blob: Blob): Promise<{ text: string; confidence: number }> {
+/** Transcribe audio blob via Gemini AI Studio */
+export async function transcribeAudio(firmId: FirmId, blob: Blob): Promise<{ text: string; confidence: number | null }> {
   const form = new FormData();
   form.append('file', blob, 'recording.wav');
+  const csrf = document.cookie.match(/(?:^|;\s*)lf_csrf=([^;]+)/)?.[1] ?? '';
   const resp = await fetch(`/api/v1/firms/${firmId}/transcribe`, {
     method: 'POST',
+    headers: { 'X-CSRF-Token': decodeURIComponent(csrf) },
     body: form,
     credentials: 'include',
   });

@@ -16,11 +16,11 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import Clock
 from app.core.config import Settings
-from app.core.errors import LLMFailedError, LLMNotConfiguredError, NeedsAckError
+from app.core.errors import DomainError, LLMFailedError, LLMNotConfiguredError, NeedsAckError
 from app.core.logging import get_logger
 from app.core.tracing import get_trace_id, step
 from app.db.models import DraftSession, Party, Utterance
-from app.domain.clarifications import Clarification, ClarificationKind, from_issue
+from app.domain.clarifications import Clarification, ClarificationKind, Option, from_issue
 from app.domain.draft import (
     Draft,
     EntitySlot,
@@ -33,6 +33,7 @@ from app.domain.draft import (
     UpdateLine,
 )
 from app.domain.numbers_hi import extract_numbers, parse_number
+from app.domain.issues import IssueCode
 from app.domain.session_states import SessionEvent
 from app.domain.text import normalize
 from app.domain.units import canonical_unit
@@ -274,6 +275,13 @@ class UtterancePipeline:
                     schema_retries=self._settings.LLM_SCHEMA_RETRIES,
                 )
                 try:
+                    self._runs.start(
+                        run_id,
+                        principal.business_id,
+                        firm_id,
+                        req.active_session_id,
+                        utt.id,
+                    )
                     agent_run = await self._runtime.run(task, principal.business_id, run_id=run_id)
                     llm_calls += 1
                     cost += agent_run.cost_estimate
@@ -306,6 +314,19 @@ class UtterancePipeline:
                     value_text=str(ans.value.value) if ans.value else ans.text,
                     unit=ans.unit,
                 )
+                self._runs.record(
+                    run_id=run_id,
+                    business_id=principal.business_id,
+                    firm_id=firm_id,
+                    session_id=res.active_session.id if res.active_session else req.active_session_id,
+                    utterance_id=utt.id,
+                    outcome=res.outcome.value,
+                    steps=steps_log,
+                    duration_ms=int((time.perf_counter() - t0) * 1000),
+                    llm_calls=llm_calls,
+                    cost_estimate=cost,
+                )
+                self._db.commit()
                 return res
 
             t_ctx = TranslatorContext(
@@ -481,30 +502,10 @@ class UtterancePipeline:
                 outcome = UtteranceOutcome.NOT_UNDERSTOOD
                 messages.append({"level": "warning", "text": cmd.message})
 
-        if active_sess is not None and not active_sess.ready and clar_view is None and active_sess.issues:
-            row = self._session_repo.get_session(principal.business_id, active_sess.id)
-            if row is not None:
-                draft = Draft.model_validate(row.draft)
-                ev = self._sessions.evaluate_draft(principal.business_id, row.firm_id, draft)
-                if ev.blocking:
-                    clar = from_issue(
-                        ev.blocking[0],
-                        draft,
-                        lambda uid: self._label_for_uuid(principal.business_id, uid),
-                        session_id=row.id,
-                    )
-                    clar_row = self._session_repo.create_clarification(
-                        business_id=principal.business_id,
-                        firm_id=row.firm_id,
-                        session_id=row.id,
-                        auth_session_id=principal.auth_session_id,
-                        kind=clar.kind.value,
-                        payload=clar.model_dump(mode="json"),
-                        now=self._clock.now_utc(),
-                    )
-                    clar_view = self._sessions._clar_view(clar_row)
-                    active_sess = self._sessions.get_session(principal.business_id, row.id)
-                    outcome = UtteranceOutcome.NEEDS_CLARIFICATION
+        if active_sess is not None and clar_view is None:
+            active_sess, clar_view = self._next_clarification(principal, active_sess)
+            if clar_view is not None:
+                outcome = UtteranceOutcome.NEEDS_CLARIFICATION
 
         return UtteranceResult(
             run_id=run_id,
@@ -519,6 +520,59 @@ class UtterancePipeline:
             llm_used=llm_used,
         )
 
+    def _next_clarification(
+        self, principal: Principal, session: SessionView
+    ) -> tuple[SessionView, ClarificationView | None]:
+        if session.ready or not session.issues:
+            return session, None
+        row = self._session_repo.get_session(principal.business_id, session.id)
+        if row is None:
+            raise DomainError("SESSION_NOT_FOUND", "Draft session not found.")
+        existing = self._session_repo.get_open_clarification_for_session(principal.business_id, row.id)
+        if existing is not None:
+            return session, self._sessions._clar_view(existing)
+        draft = Draft.model_validate(row.draft)
+        evaluation = self._sessions.evaluate_draft(principal.business_id, row.firm_id, draft)
+        if not evaluation.blocking:
+            return session, None
+        clarification = from_issue(
+            evaluation.blocking[0],
+            draft,
+            lambda uid: self._label_for_uuid(principal.business_id, uid),
+            session_id=row.id,
+        )
+        issue = evaluation.blocking[0]
+        if issue.code in (IssueCode.PARTY_MISSING, IssueCode.PARTY_UNKNOWN, IssueCode.PRODUCT_UNKNOWN):
+            index = self._catalogue.get_match_index(principal.business_id)
+            candidates = index.products if issue.code == IssueCode.PRODUCT_UNKNOWN else index.parties
+            if candidates:
+                clarification.kind = ClarificationKind.CHOOSE_ONE
+                clarification.options = [
+                    Option(
+                        key=str(number),
+                        label=f"{candidate.label} ({candidate.disambiguator})"
+                        if candidate.disambiguator else candidate.label,
+                        value=str(candidate.id),
+                    )
+                    for number, candidate in enumerate(candidates, start=1)
+                ]
+                clarification.question = (
+                    "Choose a product." if issue.code == IssueCode.PRODUCT_UNKNOWN else "Choose a party."
+                )
+        clar_row = self._session_repo.create_clarification(
+            business_id=principal.business_id,
+            firm_id=row.firm_id,
+            session_id=row.id,
+            auth_session_id=principal.auth_session_id,
+            kind=clarification.kind.value,
+            payload=clarification.model_dump(mode="json"),
+            now=self._clock.now_utc(),
+        )
+        return (
+            self._sessions.get_session(principal.business_id, row.id),
+            self._sessions._clar_view(clar_row),
+        )
+
     async def answer_clarification(
         self,
         clarification_id: UUID,
@@ -531,7 +585,7 @@ class UtterancePipeline:
         run_id = uuid.uuid4()
         trace_id = get_trace_id()
         row = self._session_repo.get_clarification(principal.business_id, clarification_id)
-        if row is None:
+        if row is None or row.status != "OPEN":
             return UtteranceResult(
                 run_id=run_id, trace_id=trace_id, outcome=UtteranceOutcome.FAILED,
                 messages=[{"level": "error", "text": "Clarification not found."}],
@@ -539,12 +593,20 @@ class UtterancePipeline:
         clar = Clarification.model_validate(row.payload)
         resume = clar.resume
         rtype = resume.get("type")
-        row.status = "ANSWERED"
-        row.answered_at = self._clock.now_utc()
-
         selected_opt = next((o for o in clar.options if o.key == option_key), None) if option_key else None
+        if option_key and selected_opt is None:
+            raise DomainError("INVALID_CLARIFICATION", "Choose one of the available options.")
+        if value_text:
+            parsed = try_fast_path(normalize(value_text), False, True, clar)
+            if parsed and len(parsed.actions) == 1 and isinstance(parsed.actions[0], AnswerClarification):
+                answer = parsed.actions[0]
+                if answer.value is not None:
+                    value_text = str(answer.value.value)
+                    unit = answer.unit or unit
 
         if rtype == "RUN_QUERY" and self._queries is not None and selected_opt is not None:
+            row.status = "ANSWERED"
+            row.answered_at = self._clock.now_utc()
             params = dict(resume.get("params", {}))
             params[resume["fill"]] = selected_opt.value
             answer = self._queries.run_template(principal.business_id, row.firm_id, resume["template"], params)
@@ -557,6 +619,8 @@ class UtterancePipeline:
             sid = UUID(selected_opt.value)
             srow = self._session_repo.get_session(principal.business_id, sid)
             if srow:
+                row.status = "ANSWERED"
+                row.answered_at = self._clock.now_utc()
                 sess = self._sessions.transition(principal.business_id, sid, srow.version, SessionEvent.RESUME)
                 return UtteranceResult(
                     run_id=run_id, trace_id=trace_id, outcome=UtteranceOutcome.SESSION_CHANGED, active_session=sess
@@ -566,6 +630,8 @@ class UtterancePipeline:
             sid = UUID(resume["session_id"])
             srow = self._session_repo.get_session(principal.business_id, sid)
             if srow:
+                row.status = "ANSWERED"
+                row.answered_at = self._clock.now_utc()
                 txn = self._commit.commit_session(
                     principal.business_id, principal.user_id, sid, srow.version,
                     acknowledged_warnings=list(resume.get("warnings", [])),
@@ -576,23 +642,52 @@ class UtterancePipeline:
                     active_session=sess, transaction=txn,
                 )
 
-        if rtype == "FILL_ISSUE" and resume.get("session_id"):
+        if rtype in ("FILL_ISSUE", "CONFIRM_MATCH") and resume.get("session_id"):
             sid = UUID(resume["session_id"])
             srow = self._session_repo.get_session(principal.business_id, sid)
             if srow is not None:
-                op = self._build_fill_op(resume, selected_opt.value if selected_opt else None, value_text, unit)
+                selected_value = selected_opt.value if selected_opt else None
+                if rtype == "CONFIRM_MATCH" and option_key == "yes":
+                    code = resume.get("issue_code")
+                    if code == "PARTY_MATCH_UNVERIFIED" and selected_value:
+                        op = SetParty(party=EntitySlot(id=UUID(selected_value), state=MatchState.CHOSEN))
+                    elif code == "PRODUCT_MATCH_UNVERIFIED" and selected_value and resume.get("line_id"):
+                        op = UpdateLine(
+                            line_id=resume["line_id"],
+                            product=EntitySlot(id=UUID(selected_value), state=MatchState.CHOSEN),
+                        )
+                    else:
+                        op = None
+                else:
+                    op = self._build_fill_op(resume, selected_value, value_text, unit)
+                if resume.get("issue_code") == "PAYMENT_SHORT" and selected_value:
+                    draft = Draft.model_validate(srow.draft)
+                    op = SetPayments(
+                        parts=[*draft.payments, PaymentPart(mode=PaymentMode(selected_value))]
+                    )
                 if op is not None:
+                    row.status = "ANSWERED"
+                    row.answered_at = self._clock.now_utc()
                     sess = self._sessions.apply_ops(
                         principal.business_id, sid, srow.version, [op], source="VOICE"
                     )
+                    sess, next_clar = self._next_clarification(principal, sess)
+                    self._db.commit()
                     return UtteranceResult(
                         run_id=run_id, trace_id=trace_id,
-                        outcome=UtteranceOutcome.READY_TO_CONFIRM if sess.ready else UtteranceOutcome.DRAFT_UPDATED,
+                        outcome=(
+                            UtteranceOutcome.NEEDS_CLARIFICATION
+                            if next_clar else UtteranceOutcome.READY_TO_CONFIRM
+                            if sess.ready else UtteranceOutcome.DRAFT_UPDATED
+                        ),
                         active_session=sess,
+                        clarification=next_clar,
                     )
 
-        self._db.commit()
-        return UtteranceResult(run_id=run_id, trace_id=trace_id, outcome=UtteranceOutcome.SESSION_CHANGED)
+        raise DomainError(
+            "INVALID_CLARIFICATION",
+            "That answer could not resolve this question. Please provide a valid answer.",
+        )
 
     def _build_fill_op(
         self,
@@ -603,16 +698,16 @@ class UtterancePipeline:
     ) -> Any:
         code = resume.get("issue_code", "")
         line_id = resume.get("line_id")
-        if code in ("PARTY_AMBIGUOUS", "PARTY_MISSING") and opt_value and opt_value != "new":
+        if code in ("PARTY_AMBIGUOUS", "PARTY_MISSING", "PARTY_UNKNOWN") and opt_value and opt_value != "new":
             return SetParty(party=EntitySlot(id=UUID(opt_value), state=MatchState.CHOSEN))
-        if code == "PRODUCT_AMBIGUOUS" and opt_value and line_id:
+        if code in ("PRODUCT_AMBIGUOUS", "PRODUCT_UNKNOWN") and opt_value and line_id:
             return UpdateLine(line_id=line_id, product=EntitySlot(id=UUID(opt_value), state=MatchState.CHOSEN))
         if code in ("PAYMENT_MISSING", "PAYMENT_SHORT") and opt_value:
             return SetPayments(parts=[PaymentPart(mode=PaymentMode(opt_value))])
-        if code == "RATE_MISSING" and value_text and line_id:
+        if (code == "RATE_MISSING" or code == "UNGROUNDED_VALUE" and "rate" in resume.get("path", "")) and value_text and line_id:
             num = parse_number(normalize(value_text))
             if num is not None:
-                return UpdateLine(line_id=line_id, rate_paise=int(num * 100), rate_unit=canonical_unit(unit) if unit else None)
+                return UpdateLine(line_id=line_id, rate_paise=int(num * 100), rate_unit=canonical_unit(unit) if unit else None, ungrounded=[])
         if code == "AMOUNT_MISSING" and value_text:
             num = parse_number(normalize(value_text))
             if num is not None:

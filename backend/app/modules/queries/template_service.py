@@ -5,7 +5,7 @@ No LLM. No floats. All results in integer paise / base units.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
@@ -26,36 +26,36 @@ TEMPLATES: dict[str, str] = {
             p.id::text        AS party_id,
             p.name            AS party_name,
             p.locality        AS locality,
-            COALESCE(SUM(le.amount_paise), 0)::bigint AS balance_paise
-        FROM parties p
-        LEFT JOIN ledger_entries le ON le.party_id = p.id
+            COALESCE(SUM(le.amount_signed), 0)::bigint AS balance_paise
+        FROM party p
+        LEFT JOIN ledger_entry le ON le.party_id = p.id
             AND le.business_id = :business_id
             AND le.firm_id = :firm_id
-            AND le.voided_at IS NULL
         WHERE p.business_id = :business_id
           AND p.is_active = TRUE
         GROUP BY p.id, p.name, p.locality
-        ORDER BY ABS(COALESCE(SUM(le.amount_paise), 0)) DESC
+        ORDER BY ABS(COALESCE(SUM(le.amount_signed), 0)) DESC, p.name
         LIMIT :max_rows
     """,
     # Party statement (mini ledger)
     "PARTY_STATEMENT": """
         SELECT
             t.txn_no,
-            t.txn_date::text                                 AS txn_date,
+            t.confirmed_at::date::text                       AS txn_date,
             t.kind,
-            le.amount_paise::bigint                          AS amount_paise,
-            SUM(le.amount_paise) OVER (
-                PARTITION BY le.party_id ORDER BY t.txn_date, t.id
+            le.amount_signed::bigint                         AS amount_paise,
+            SUM(le.amount_signed) OVER (
+                PARTITION BY le.party_id
+                ORDER BY t.confirmed_at, t.id, le.created_at, le.id
+                ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
             )::bigint                                        AS running_balance_paise,
-            t.notes
-        FROM ledger_entries le
-        JOIN transactions t ON t.id = le.transaction_id
+            t.note AS notes
+        FROM ledger_entry le
+        JOIN "transaction" t ON t.id = le.transaction_id
         WHERE le.business_id = :business_id
           AND le.firm_id = :firm_id
           AND le.party_id = :party_id
-          AND le.voided_at IS NULL
-        ORDER BY t.txn_date DESC, t.id DESC
+        ORDER BY t.confirmed_at DESC, t.id DESC, le.created_at DESC, le.id DESC
         LIMIT :max_rows
     """,
     # Stock levels
@@ -63,16 +63,19 @@ TEMPLATES: dict[str, str] = {
         SELECT
             p.id::text   AS product_id,
             p.name       AS product_name,
-            p.base_unit  AS unit,
-            COALESCE(SUM(sm.delta_base), 0)::bigint AS quantity_base
-        FROM products p
-        LEFT JOIN stock_movements sm ON sm.product_id = p.id
+            CASE p.dimension
+                WHEN 'MASS' THEN 'g'
+                WHEN 'VOLUME' THEN 'ml'
+                ELSE 'piece'
+            END AS unit,
+            COALESCE(SUM(sm.qty_base_signed), 0)::bigint AS quantity_base
+        FROM product p
+        LEFT JOIN stock_movement sm ON sm.product_id = p.id
             AND sm.business_id = :business_id
             AND sm.firm_id = :firm_id
-            AND sm.voided_at IS NULL
         WHERE p.business_id = :business_id
           AND p.is_active = TRUE
-        GROUP BY p.id, p.name, p.base_unit
+        GROUP BY p.id, p.name, p.dimension
         ORDER BY p.name
         LIMIT :max_rows
     """,
@@ -81,53 +84,56 @@ TEMPLATES: dict[str, str] = {
         SELECT
             p.id::text   AS product_id,
             p.name       AS product_name,
-            p.base_unit  AS unit,
-            COALESCE(SUM(sm.delta_base), 0)::bigint AS quantity_base,
-            COALESCE(p.low_stock_threshold, 0)::bigint AS threshold_base
-        FROM products p
-        LEFT JOIN stock_movements sm ON sm.product_id = p.id
+            CASE p.dimension
+                WHEN 'MASS' THEN 'g'
+                WHEN 'VOLUME' THEN 'ml'
+                ELSE 'piece'
+            END AS unit,
+            COALESCE(SUM(sm.qty_base_signed), 0)::bigint AS quantity_base,
+            p.reorder_level_base::bigint AS threshold_base
+        FROM product p
+        LEFT JOIN stock_movement sm ON sm.product_id = p.id
             AND sm.business_id = :business_id
             AND sm.firm_id = :firm_id
-            AND sm.voided_at IS NULL
         WHERE p.business_id = :business_id
           AND p.is_active = TRUE
-        GROUP BY p.id, p.name, p.base_unit, p.low_stock_threshold
-        HAVING COALESCE(SUM(sm.delta_base), 0) <= COALESCE(p.low_stock_threshold, 0)
+        GROUP BY p.id, p.name, p.dimension, p.reorder_level_base
+        HAVING COALESCE(SUM(sm.qty_base_signed), 0) <= p.reorder_level_base
         ORDER BY quantity_base ASC
         LIMIT :max_rows
     """,
     # Daily sales summary
     "SALES_SUMMARY": """
         SELECT
-            t.txn_date::text                      AS date,
-            SUM(t.amount_paise)::bigint           AS total_amount_paise,
+            t.confirmed_at::date::text            AS date,
+            SUM(t.total_paise)::bigint            AS total_amount_paise,
             COUNT(*)::int                         AS txn_count
-        FROM transactions t
+        FROM "transaction" t
         WHERE t.business_id = :business_id
           AND t.firm_id = :firm_id
           AND t.kind IN ('SALE', 'SALE_RETURN')
-          AND t.voided_at IS NULL
-          AND t.txn_date >= :from_date
-          AND t.txn_date <= :to_date
-        GROUP BY t.txn_date
-        ORDER BY t.txn_date DESC
+          AND t.status != 'REVERSED'
+          AND t.confirmed_at::date >= :from_date
+          AND t.confirmed_at::date <= :to_date
+        GROUP BY t.confirmed_at::date
+        ORDER BY t.confirmed_at::date DESC
         LIMIT :max_rows
     """,
     # Daily purchase summary
     "PURCHASE_SUMMARY": """
         SELECT
-            t.txn_date::text                      AS date,
-            SUM(t.amount_paise)::bigint           AS total_amount_paise,
+            t.confirmed_at::date::text            AS date,
+            SUM(t.total_paise)::bigint            AS total_amount_paise,
             COUNT(*)::int                         AS txn_count
-        FROM transactions t
+        FROM "transaction" t
         WHERE t.business_id = :business_id
           AND t.firm_id = :firm_id
           AND t.kind IN ('PURCHASE', 'PURCHASE_RETURN')
-          AND t.voided_at IS NULL
-          AND t.txn_date >= :from_date
-          AND t.txn_date <= :to_date
-        GROUP BY t.txn_date
-        ORDER BY t.txn_date DESC
+          AND t.status != 'REVERSED'
+          AND t.confirmed_at::date >= :from_date
+          AND t.confirmed_at::date <= :to_date
+        GROUP BY t.confirmed_at::date
+        ORDER BY t.confirmed_at::date DESC
         LIMIT :max_rows
     """,
     # Top debtors (customers who owe us)
@@ -136,18 +142,17 @@ TEMPLATES: dict[str, str] = {
             p.id::text   AS party_id,
             p.name       AS party_name,
             p.locality   AS locality,
-            COALESCE(SUM(le.amount_paise), 0)::bigint AS balance_paise
-        FROM parties p
-        JOIN ledger_entries le ON le.party_id = p.id
+            COALESCE(SUM(le.amount_signed), 0)::bigint AS balance_paise
+        FROM party p
+        JOIN ledger_entry le ON le.party_id = p.id
             AND le.business_id = :business_id
             AND le.firm_id = :firm_id
-            AND le.voided_at IS NULL
         WHERE p.business_id = :business_id
           AND p.kind = 'CUSTOMER'
           AND p.is_active = TRUE
         GROUP BY p.id, p.name, p.locality
-        HAVING COALESCE(SUM(le.amount_paise), 0) < 0
-        ORDER BY balance_paise ASC
+        HAVING COALESCE(SUM(le.amount_signed), 0) > 0
+        ORDER BY balance_paise DESC, p.name
         LIMIT :max_rows
     """,
     # Supplier dues (amounts we owe suppliers)
@@ -156,18 +161,17 @@ TEMPLATES: dict[str, str] = {
             p.id::text   AS party_id,
             p.name       AS party_name,
             p.locality   AS locality,
-            COALESCE(SUM(le.amount_paise), 0)::bigint AS balance_paise
-        FROM parties p
-        JOIN ledger_entries le ON le.party_id = p.id
+            COALESCE(SUM(le.amount_signed), 0)::bigint AS balance_paise
+        FROM party p
+        JOIN ledger_entry le ON le.party_id = p.id
             AND le.business_id = :business_id
             AND le.firm_id = :firm_id
-            AND le.voided_at IS NULL
         WHERE p.business_id = :business_id
           AND p.kind = 'SUPPLIER'
           AND p.is_active = TRUE
         GROUP BY p.id, p.name, p.locality
-        HAVING COALESCE(SUM(le.amount_paise), 0) > 0
-        ORDER BY balance_paise DESC
+        HAVING COALESCE(SUM(le.amount_signed), 0) < 0
+        ORDER BY balance_paise ASC, p.name
         LIMIT :max_rows
     """,
     # Transaction search by keyword or date range
@@ -175,20 +179,19 @@ TEMPLATES: dict[str, str] = {
         SELECT
             t.id::text          AS txn_id,
             t.txn_no,
-            t.txn_date::text    AS txn_date,
+            t.confirmed_at::date::text AS txn_date,
             t.kind,
             p.name              AS party_name,
-            t.amount_paise::bigint AS amount_paise,
-            t.notes
-        FROM transactions t
-        LEFT JOIN parties p ON p.id = t.party_id
+            t.total_paise::bigint AS amount_paise,
+            t.note AS notes
+        FROM "transaction" t
+        LEFT JOIN party p ON p.id = t.party_id
         WHERE t.business_id = :business_id
           AND t.firm_id = :firm_id
-          AND t.voided_at IS NULL
-          AND t.txn_date >= :from_date
-          AND t.txn_date <= :to_date
-          AND (:kind IS NULL OR t.kind = :kind)
-        ORDER BY t.txn_date DESC, t.id DESC
+          AND t.confirmed_at::date >= :from_date
+          AND t.confirmed_at::date <= :to_date
+          AND (:kind = '' OR t.kind = :kind)
+        ORDER BY t.confirmed_at DESC, t.id DESC
         LIMIT :max_rows
     """,
 }
@@ -252,11 +255,23 @@ class TemplateQueryService:
             "max_rows": self._max_rows,
         }
         # Date range params
-        bind["from_date"] = params.get("from_date", _DEFAULT_FROM)
-        bind["to_date"] = params.get("to_date", _DEFAULT_TO)
+        bind["from_date"] = self._parse_date(params.get("from_date", _DEFAULT_FROM))
+        bind["to_date"] = self._parse_date(params.get("to_date", _DEFAULT_TO))
         # Optional party_id
         if "party_id" in params:
             bind["party_id"] = UUID(str(params["party_id"]))
         # Optional kind filter (TXN_SEARCH)
-        bind["kind"] = params.get("kind") or None
+        bind["kind"] = str(params.get("kind") or "")
         return bind
+
+    @staticmethod
+    def _parse_date(value: Any) -> date:
+        """Normalize ISO date strings and date values to PostgreSQL date binds."""
+        if isinstance(value, datetime):
+            return value.date()
+        if isinstance(value, date):
+            return value
+        try:
+            return date.fromisoformat(str(value))
+        except ValueError as exc:
+            raise ValueError(f"Invalid date parameter: {value!r}") from exc

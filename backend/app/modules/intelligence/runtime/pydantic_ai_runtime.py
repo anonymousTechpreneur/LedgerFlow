@@ -9,7 +9,8 @@ from typing import TypeVar
 from uuid import UUID
 
 from pydantic import BaseModel
-from pydantic_ai import Agent
+from pydantic_ai import Agent, PromptedOutput
+from pydantic_ai.exceptions import ModelHTTPError
 
 from app.core.config import Settings
 from app.core.errors import LLMFailedError, LLMNotConfiguredError
@@ -17,6 +18,18 @@ from app.modules.intelligence.ports import AgentRun, AgentTask
 from app.modules.observability.run_recorder import LlmCallRecorder
 
 T = TypeVar("T", bound=BaseModel)
+
+
+def _provider_error_message(status_code: int) -> str:
+    if status_code in (500, 502, 503, 504):
+        return "The AI provider is temporarily unavailable. Please try again shortly."
+    if status_code == 429:
+        return "The AI provider rate limit was reached. Please wait a moment and retry."
+    if status_code in (401, 403):
+        return "The AI provider rejected the request. Check the API key and model access."
+    if status_code == 404:
+        return "The configured AI model was not found. Check LLM_INTENT_MODEL."
+    return f"The AI provider request failed (HTTP {status_code}). Check the model configuration."
 
 
 class PydanticAIRuntime:
@@ -49,12 +62,6 @@ class PydanticAIRuntime:
         if not model:
             raise LLMNotConfiguredError(f"No model configured for agent={task.agent}.")
 
-        agent: Agent[None, T] = Agent(
-            model=model,
-            output_type=task.output_type,
-            system_prompt=task.system_prompt,
-            retries=task.schema_retries,
-        )
         t0 = time.perf_counter()
         status = "OK"
         err_msg: str | None = None
@@ -62,6 +69,16 @@ class PydanticAIRuntime:
         in_tok = 0
         out_tok = 0
         try:
+            agent: Agent[None, T] = Agent(
+                model=model,
+                output_type=(
+                    PromptedOutput(task.output_type)
+                    if task.agent == "intent" and model.startswith("google:")
+                    else task.output_type
+                ),
+                system_prompt=task.system_prompt,
+                retries=task.schema_retries,
+            )
             result = await asyncio.wait_for(agent.run(task.user_prompt), timeout=task.timeout_s)
             usage = result.usage()
             in_tok = int(usage.input_tokens or 0)
@@ -97,6 +114,13 @@ class PydanticAIRuntime:
             status = "TIMEOUT"
             err_msg = "LLM call timed out."
             raise LLMFailedError(err_msg) from exc
+        except ModelHTTPError as exc:
+            status = "FAILED"
+            err_msg = f"{type(exc).__name__}: {exc}"
+            raise LLMFailedError(
+                _provider_error_message(exc.status_code),
+                details={"error": err_msg},
+            ) from exc
         except Exception as exc:
             status = "FAILED"
             err_msg = f"{type(exc).__name__}: {exc}"
@@ -125,5 +149,7 @@ class PydanticAIRuntime:
         if not rates:
             return Decimal("0")
         in_cost = (Decimal(in_tok) / Decimal(1_000_000)) * Decimal(str(rates.get("input_per_m", 0)))
-        out_cost = (Decimal(out_tok) / Decimal(1_000_000)) * Decimal(str(rates.get("output_per_m", 0)))
+        out_cost = (Decimal(out_tok) / Decimal(1_000_000)) * Decimal(
+            str(rates.get("output_per_m", 0))
+        )
         return (in_cost + out_cost).quantize(Decimal("0.000001"))

@@ -94,8 +94,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def capabilities() -> dict[str, object]:
         """Expose runtime feature availability without revealing secrets."""
         llm_configured = bool(cfg.LLM_INTENT_MODEL.strip()) or cfg.LLM_RUNTIME == "fake"
-        google_configured = bool(
-            cfg.GOOGLE_STT_PROJECT_ID.strip() and cfg.GOOGLE_APPLICATION_CREDENTIALS.strip()
+        gemini_stt_configured = bool(
+            cfg.GEMINI_API_KEY.get_secret_value().strip() and cfg.GEMINI_STT_MODEL.strip()
         )
         return {
             "app_env": cfg.APP_ENV,
@@ -117,11 +117,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 },
                 {
                     "id": "google_stt",
-                    "label": "Record in app",
+                    "label": "Gemini AI Studio",
                     "mode": "audio_capture",
-                    "available": google_configured,
-                    "reason": None if google_configured else "key not set",
-                    "gives_confidence": True,
+                    "available": gemini_stt_configured,
+                    "reason": None if gemini_stt_configured else "Gemini API key not set",
+                    "gives_confidence": False,
                     "realtime": False,
                 },
             ],

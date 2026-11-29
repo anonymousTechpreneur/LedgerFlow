@@ -1,7 +1,7 @@
 /**
  * SessionView card: displays a draft session with lines, issues, and voice input.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CheckCircle, Trash2 } from 'lucide-react';
 import { type SessionView, type UtteranceResult, submitUtterance, newRequestId, formatINR } from '../lib/api';
 import { VoiceButton } from './VoiceButton';
@@ -20,6 +20,10 @@ export function SessionCard({ session, firmId, onUpdate }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [clarification, setClarification] = useState(session.open_clarification ?? null);
 
+  useEffect(() => {
+    setClarification(session.open_clarification ?? null);
+  }, [session.open_clarification?.id]);
+
   const submit = async (text: string, source = 'wispr_dictation', conf?: number) => {
     if (!text.trim()) return;
     setLoading(true);
@@ -33,7 +37,9 @@ export function SessionCard({ session, firmId, onUpdate }: Props) {
         active_session_version: session.version,
         client_request_id: newRequestId(),
       });
-      setInputText('');
+      if (result.outcome !== 'FAILED' && result.outcome !== 'LLM_NOT_CONFIGURED') {
+        setInputText('');
+      }
       if (result.clarification) {
         setClarification(result.clarification);
       } else {
@@ -47,10 +53,11 @@ export function SessionCard({ session, firmId, onUpdate }: Props) {
     }
   };
 
-  const statusColor = session.status === 'ACTIVE' ? 'info'
+  const statusColor = session.status === 'DRAFT' ? 'info'
     : session.status === 'READY' ? 'success'
     : session.status === 'PAUSED' ? 'warning'
     : 'default';
+  const totalPaise = session.total_paise ?? session.amount_paise;
 
   return (
     <Card className="p-4 space-y-3">
@@ -70,9 +77,16 @@ export function SessionCard({ session, firmId, onUpdate }: Props) {
           {session.issues.map((iss, i) => (
             <AlertBar
               key={i}
-              level={iss.severity === 'ERROR' ? 'error' : 'warning'}
+              level={iss.severity === 'BLOCKING' ? 'error' : 'warning'}
               text={iss.message}
             />
+          ))}
+        </div>
+      )}
+      {session.warnings.length > 0 && (
+        <div className="space-y-1">
+          {session.warnings.map((warning, i) => (
+            <AlertBar key={i} level="warning" text={warning.message} />
           ))}
         </div>
       )}
@@ -94,13 +108,19 @@ export function SessionCard({ session, firmId, onUpdate }: Props) {
                 <tr key={ln.line_id} className={ln.issues.length > 0 ? 'bg-amber-50' : ''}>
                   <td className="px-3 py-2">
                     <span className="font-medium text-slate-900">{ln.product.label ?? '—'}</span>
-                    {ln.issues.map((code, i) => (
-                      <span key={i} className="ml-1 text-xs text-amber-600">[{code}]</span>
+                    {ln.issues.map((issue, i) => (
+                      <span key={i} className="ml-1 text-xs text-amber-600">[{issue.code}]</span>
                     ))}
                   </td>
-                  <td className="px-3 py-2 text-right text-slate-700">{ln.quantity_display}</td>
-                  <td className="px-3 py-2 text-right text-slate-500">{ln.rate_display ?? '—'}</td>
-                  <td className="px-3 py-2 text-right font-medium text-slate-900">{ln.amount_display}</td>
+                  <td className="px-3 py-2 text-right text-slate-700">
+                    {(ln.qty_display ?? [ln.quantity, ln.unit].filter(Boolean).join(' ')) || '—'}
+                  </td>
+                  <td className="px-3 py-2 text-right text-slate-500">
+                    {ln.rate_paise == null ? '—' : `${formatINR(ln.rate_paise)}${ln.rate_unit ? ` / ${ln.rate_unit}` : ''}`}
+                  </td>
+                  <td className="px-3 py-2 text-right font-medium text-slate-900">
+                    {ln.amount_paise == null ? '—' : formatINR(ln.amount_paise)}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -109,10 +129,10 @@ export function SessionCard({ session, firmId, onUpdate }: Props) {
       )}
 
       {/* Total */}
-      {session.amount_paise != null && (
+      {totalPaise != null && (
         <div className="flex justify-end">
           <span className="text-base font-semibold text-slate-900">
-            Total: {formatINR(session.amount_paise)}
+            Total: {formatINR(totalPaise)}
           </span>
         </div>
       )}
@@ -145,6 +165,12 @@ export function SessionCard({ session, firmId, onUpdate }: Props) {
 
       {error && <AlertBar level="error" text={error} />}
 
+      {!clarification && session.open_clarification && (
+        <Button size="sm" variant="secondary" onClick={() => setClarification(session.open_clarification ?? null)}>
+          Answer pending question
+        </Button>
+      )}
+
       {/* Confirm / Cancel row for READY sessions */}
       {session.status === 'READY' && (
         <div className="flex gap-2 pt-1">
@@ -168,9 +194,10 @@ export function SessionCard({ session, firmId, onUpdate }: Props) {
       {/* Clarification modal */}
       {clarification && (
         <ClarificationModal
+          key={clarification.id}
           clarification={clarification}
           onResolved={(res) => {
-            setClarification(null);
+            setClarification(res.clarification ?? res.active_session?.open_clarification ?? null);
             onUpdate(res);
           }}
           onDismiss={() => setClarification(null)}

@@ -19,6 +19,7 @@ from app.db.engine import create_db_engine, create_session_factory
 from app.modules.auth.rate_limit import SlidingWindowRateLimiter
 from app.modules.catalogue.match_index import MatchIndexCache
 from app.modules.intelligence.ports import AgentRuntime
+from app.modules.observability.run_recorder import LlmCallRecorder
 
 
 @dataclass
@@ -75,7 +76,7 @@ def build_container(settings: Settings) -> Container:
         else:
             def runtime_factory(_db: Session) -> AgentRuntime:  # type: ignore[misc]
                 from app.modules.intelligence.runtime.pydantic_ai_runtime import PydanticAIRuntime
-                return PydanticAIRuntime(settings, _db)
+                return PydanticAIRuntime(settings, LlmCallRecorder(_db))
     else:
         def runtime_factory(_db: Session) -> AgentRuntime:  # type: ignore[misc]
             from app.modules.intelligence.runtime.disabled_runtime import DisabledRuntime

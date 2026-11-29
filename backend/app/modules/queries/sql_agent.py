@@ -9,18 +9,21 @@ Guards:
 
 from __future__ import annotations
 
-import re
 import time
-import uuid
 from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import sqlglot
+from pydantic import BaseModel
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from sqlglot import exp
+from sqlglot.errors import ParseError
 
 from app.core.config import Settings
-from app.core.errors import LLMNotConfiguredError
+from app.core.errors import DomainError, LLMNotConfiguredError
 from app.core.logging import get_logger
 from app.modules.intelligence.ports import AgentRuntime, AgentTask
 from app.modules.queries.schemas import QueryResult
@@ -29,43 +32,49 @@ log = get_logger(__name__)
 
 _SQL_PROMPT_PATH = Path(__file__).parent.parent / "intelligence" / "prompts" / "sql_system.md"
 
-# Allowlist: only analytics schema views
-_ALLOWED_SCHEMA = "analytics"
-_SELECT_ONLY_RE = re.compile(
-    r"^\s*(SELECT|WITH)\b", re.IGNORECASE | re.DOTALL
-)
-_DANGEROUS_RE = re.compile(
-    r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|EXECUTE|CALL|COPY)\b",
-    re.IGNORECASE,
-)
-_TABLE_REF_RE = re.compile(r"\bFROM\s+(\w+)\.(\w+)", re.IGNORECASE)
-_TABLE_REF2_RE = re.compile(r"\bJOIN\s+(\w+)\.(\w+)", re.IGNORECASE)
+_FIRM_VIEWS = {
+    "v_transactions", "v_transaction_lines", "v_payments", "v_party_balances", "v_stock"
+}
+_BUSINESS_VIEWS = {"v_firms", "v_parties", "v_products"}
+_ALLOWED_FUNCTIONS = {
+    "ABS", "AVG", "CAST", "COALESCE", "COUNT", "CURRENT_DATE", "DATE_TRUNC",
+    "EXTRACT", "MAX", "MIN", "NULLIF", "ROUND", "SUM", "TIMESTAMP_TRUNC",
+}
 
 
-class _SqlOutput:
-    """Minimal Pydantic-compatible output for SQL agent response."""
-
-    sql: str = ""
-    explanation: str = ""
-
-    def __init__(self, sql: str = "", explanation: str = "") -> None:
-        self.sql = sql
-        self.explanation = explanation
-
-
-def _validate_sql(sql: str) -> str | None:
-    """Return error string if SQL fails safety checks, else None."""
-    sql_stripped = sql.strip()
-    if not _SELECT_ONLY_RE.match(sql_stripped):
-        return "Only SELECT queries are allowed."
-    if _DANGEROUS_RE.search(sql_stripped):
-        return "Query contains a disallowed statement."
-    # Check all table references are in analytics schema
-    all_refs = _TABLE_REF_RE.findall(sql_stripped) + _TABLE_REF2_RE.findall(sql_stripped)
-    for schema, _table in all_refs:
-        if schema.lower() != _ALLOWED_SCHEMA:
-            return f"Table reference to schema '{schema}' is not allowed. Use only analytics.*."
-    return None
+def _scope_sql(sql: str, firm_id: UUID) -> str:
+    """Validate generated SELECT and constrain every firm-specific view."""
+    try:
+        statements = sqlglot.parse(sql, read="postgres")
+    except ParseError as exc:
+        raise DomainError("INVALID_SQL", "The generated query is not valid SQL.") from exc
+    if len(statements) != 1 or not isinstance(statements[0], exp.Select):
+        raise DomainError("INVALID_SQL", "Only one SELECT query is allowed.")
+    query = statements[0]
+    if query.find(exp.With) or query.find(exp.Into) or query.find(exp.Lock):
+        raise DomainError("INVALID_SQL", "This query contains an unsupported SQL operation.")
+    for function in query.find_all(exp.Func):
+        if isinstance(function, exp.Anonymous) or function.sql_name() not in _ALLOWED_FUNCTIONS:
+            raise DomainError("INVALID_SQL", "The query contains an unsupported function.")
+    tables = list(query.find_all(exp.Table))
+    if not tables:
+        raise DomainError("INVALID_SQL", "The query must use an analytics view.")
+    for table in tables:
+        name = table.name.lower()
+        if (
+            table.catalog
+            or table.db.lower() != "analytics"
+            or name not in _FIRM_VIEWS | _BUSINESS_VIEWS
+        ):
+            raise DomainError("INVALID_SQL", "Only approved analytics views may be queried.")
+        if name in _FIRM_VIEWS or name == "v_firms":
+            scoped = (
+                exp.select("*")
+                .from_(exp.table_(name, db="analytics"))
+                .where(exp.column("firm_id").eq(exp.Literal.string(str(firm_id))))
+            )
+            table.replace(scoped.subquery(alias=table.alias_or_name))
+    return query.sql(dialect="postgres")
 
 
 class SqlAgentService:
@@ -84,77 +93,58 @@ class SqlAgentService:
     ) -> dict[str, Any]:
         """Translate *question* to analytics SQL, execute, and return rows."""
         if not self._settings.SQL_AGENT_ENABLED:
-            return QueryResult(template=None, rows=[], total=0, meta={"error": "SQL agent disabled"}).model_dump()
+            return QueryResult(
+                template=None, rows=[], total=0, meta={"error": "SQL agent disabled"}
+            ).model_dump()
         if not self._runtime.is_configured("sql"):
             raise LLMNotConfiguredError("SQL agent")
 
         sys_prompt = _SQL_PROMPT_PATH.read_text(encoding="utf-8")
-        retries = max(1, self._settings.LLM_SCHEMA_RETRIES)
-        last_error: str = ""
+        class SqlOutput(BaseModel):
+            sql: str
+            explanation: str = ""
 
-        for attempt in range(retries + 1):
-            user_prompt = question
-            if last_error:
-                user_prompt = f"{question}\n\nPrevious SQL error: {last_error}"
+        task: AgentTask[SqlOutput] = AgentTask(
+            agent="sql",
+            system_prompt=sys_prompt,
+            user_prompt=question,
+            output_type=SqlOutput,
+            timeout_s=self._settings.LLM_TIMEOUT_S,
+            schema_retries=self._settings.LLM_SCHEMA_RETRIES,
+        )
+        agent_run = await self._runtime.run(task, business_id, run_id=run_id)
+        scoped_sql = _scope_sql(agent_run.output.sql, firm_id)
 
-            from pydantic import BaseModel as _B  # local import to avoid circular
-
-            class SqlOutput(_B):
-                sql: str
-                explanation: str = ""
-
-            task: AgentTask[SqlOutput] = AgentTask(
-                agent="sql",
-                system_prompt=sys_prompt,
-                user_prompt=user_prompt,
-                output_type=SqlOutput,
-                timeout_s=self._settings.LLM_TIMEOUT_S,
-                schema_retries=0,
-            )
-            agent_run = await self._runtime.run(task, business_id, run_id=run_id or uuid.uuid4())
-            raw_sql = agent_run.output.sql.strip()
-
-            err = _validate_sql(raw_sql)
-            if err:
-                last_error = err
-                log.warning("sql_agent.invalid", attempt=attempt, error=err)
-                if attempt >= retries:
-                    return QueryResult(
-                        template=None, rows=[], total=0, meta={"error": err, "sql": raw_sql}
-                    ).model_dump()
-                continue
-
-            # Execute with business_id RLS variable and row cap
-            try:
+        try:
+            with self._db.begin_nested():
+                self._db.execute(text("SET LOCAL ROLE lf_analytics"))
                 self._db.execute(
-                    text("SET LOCAL app.business_id = :bid"), {"bid": str(business_id)}
+                    text("SELECT set_config('app.business_id', :bid, true)"),
+                    {"bid": str(business_id)},
+                )
+                self._db.execute(
+                    text("SELECT set_config('statement_timeout', :timeout, true)"),
+                    {"timeout": str(self._settings.SQL_AGENT_TIMEOUT_MS)},
                 )
                 t0 = time.perf_counter()
                 result = self._db.execute(
-                    text(f"{raw_sql} LIMIT {self._settings.SQL_AGENT_MAX_ROWS}")
+                    text(f"SELECT * FROM ({scoped_sql}) AS ledgerflow_result LIMIT :row_limit"),  # noqa: S608
+                    {"row_limit": self._settings.SQL_AGENT_MAX_ROWS + 1},
                 )
                 elapsed_ms = int((time.perf_counter() - t0) * 1000)
                 rows = [dict(r._mapping) for r in result]
-                truncated = len(rows) >= self._settings.SQL_AGENT_MAX_ROWS
-
-                return QueryResult(
-                    template=None,
-                    rows=rows,
-                    total=len(rows),
-                    truncated=truncated,
-                    meta={
-                        "sql": raw_sql,
-                        "explanation": agent_run.output.explanation,
-                        "elapsed_ms": elapsed_ms,
-                    },
-                ).model_dump()
-            except Exception as exc:
-                last_error = str(exc)
-                log.warning("sql_agent.exec_error", attempt=attempt, error=last_error)
-                if attempt >= retries:
-                    return QueryResult(
-                        template=None, rows=[], total=0,
-                        meta={"error": last_error, "sql": raw_sql}
-                    ).model_dump()
-
-        return QueryResult(template=None, rows=[], total=0, meta={"error": "Max retries exceeded"}).model_dump()
+                self._db.execute(text("RESET ROLE"))
+        except SQLAlchemyError as exc:
+            log.warning("sql_agent.exec_error", error_type=type(exc).__name__)
+            raise DomainError(
+                "QUERY_FAILED", "The generated analytics query could not be executed."
+            ) from exc
+        truncated = len(rows) > self._settings.SQL_AGENT_MAX_ROWS
+        rows = rows[:self._settings.SQL_AGENT_MAX_ROWS]
+        return QueryResult(
+            template=None,
+            rows=rows,
+            total=len(rows),
+            truncated=truncated,
+            meta={"explanation": agent_run.output.explanation, "elapsed_ms": elapsed_ms},
+        ).model_dump()

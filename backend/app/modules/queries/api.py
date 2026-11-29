@@ -48,7 +48,10 @@ def run_template_query(
     svc = c.query_service_factory(db) if c.query_service_factory else None
     if svc is None:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Query service not available.")
-    result = svc.run_template(principal.business_id, firm_id, template, parsed)
+    try:
+        result = svc.run_template(principal.business_id, firm_id, template, parsed)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return result
 
 

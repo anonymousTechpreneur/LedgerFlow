@@ -10,7 +10,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -41,6 +41,7 @@ class Settings(BaseSettings):
 
     # LLM and Agents
     LLM_RUNTIME: Literal["auto", "pydantic_ai", "fake", "disabled"] = "auto"
+    GEMINI_API_KEY: SecretStr = SecretStr("")
     LLM_INTENT_MODEL: str = ""
     LLM_SQL_MODEL: str = ""
     LLM_TIMEOUT_S: float = 10.0
@@ -65,14 +66,11 @@ class Settings(BaseSettings):
     # Speech
     SPEECH_INPUTS: str = "wispr_dictation,google_stt"
     SPEECH_DEFAULT: str = "wispr_dictation"
-    STT_MIN_CONFIDENCE: float = 0.80
     STT_MAX_AUDIO_SECONDS: int = 30
     STT_MAX_AUDIO_BYTES: int = 2_000_000
-    GOOGLE_STT_PROJECT_ID: str = ""
-    GOOGLE_STT_LOCATION: str = "global"
-    GOOGLE_STT_MODEL: str = "chirp_2"
-    GOOGLE_STT_LANGUAGES: str = "hi-IN,en-IN"
-    GOOGLE_APPLICATION_CREDENTIALS: str = ""
+    GEMINI_STT_MODEL: str = "gemini-3.5-transcribe"
+    GEMINI_STT_LANGUAGES: str = "hi-IN,en-IN"
+    GEMINI_STT_TIMEOUT_S: float = 45.0
     SPEAKER_VERIFIER: Literal["none"] = "none"
 
     # Web / Deploy
@@ -103,9 +101,9 @@ class Settings(BaseSettings):
         return [item.strip() for item in self.SPEECH_INPUTS.split(",") if item.strip()]
 
     @property
-    def google_stt_language_list(self) -> list[str]:
-        """Return configured Google STT language codes."""
-        return [item.strip() for item in self.GOOGLE_STT_LANGUAGES.split(",") if item.strip()]
+    def gemini_stt_language_list(self) -> list[str]:
+        """Return configured Gemini STT language codes."""
+        return [item.strip() for item in self.GEMINI_STT_LANGUAGES.split(",") if item.strip()]
 
 
 @lru_cache(maxsize=1)

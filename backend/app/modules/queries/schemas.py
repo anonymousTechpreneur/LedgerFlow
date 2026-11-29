@@ -12,7 +12,7 @@ class PartyBalanceRow(BaseModel):
     party_id: UUID
     party_name: str
     locality: str | None
-    balance_paise: int  # positive = we owe them (supplier), negative = they owe us (customer)
+    balance_paise: int  # positive = party owes us; negative = we owe party
 
 
 class PartyStatementRow(BaseModel):
@@ -56,14 +56,14 @@ class TopDebtorRow(BaseModel):
     party_id: UUID
     party_name: str
     locality: str | None
-    balance_paise: int  # negative = customer owes us
+    balance_paise: int  # positive = customer owes us
 
 
 class SupplierDueRow(BaseModel):
     party_id: UUID
     party_name: str
     locality: str | None
-    balance_paise: int  # positive = we owe supplier
+    balance_paise: int  # negative = we owe supplier
 
 
 class TxnSearchRow(BaseModel):

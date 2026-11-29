@@ -72,6 +72,7 @@ def from_issue(
         "session_id": sid,
         "issue_code": issue.code.value,
         "path": issue.path,
+        "line_id": line_id,
     }
 
     if issue.code in (IssueCode.PARTY_AMBIGUOUS, IssueCode.PRODUCT_AMBIGUOUS):
@@ -82,7 +83,6 @@ def from_issue(
         ]
         mention = issue.data.get("mention") or ""
         if issue.code == IssueCode.PARTY_AMBIGUOUS:
-            options.append(Option(key="new", label=f'Create new customer "{mention}"', value="new"))
             q = f"Which {mention}?" if mention else "Which party?"
         else:
             q = f"Which {mention}?" if mention else "Which product?"

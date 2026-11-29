@@ -9,7 +9,7 @@ import { transcribeAudio } from '../lib/api';
 
 interface VoiceButtonProps {
   firmId: string;
-  onTranscript: (text: string, confidence: number) => void;
+  onTranscript: (text: string, confidence?: number) => void;
   onError: (msg: string) => void;
   disabled?: boolean;
 }
@@ -31,7 +31,7 @@ export function VoiceButton({ firmId, onTranscript, onError, disabled }: VoiceBu
         const blob = new Blob(chunksRef.current, { type: mr.mimeType || 'audio/webm' });
         try {
           const result = await transcribeAudio(firmId, blob);
-          onTranscript(result.text, result.confidence);
+          onTranscript(result.text, result.confidence ?? undefined);
         } catch (err) {
           onError(err instanceof Error ? err.message : 'Transcription failed');
         }

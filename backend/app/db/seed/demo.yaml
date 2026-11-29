@@ -1,15 +1,15 @@
-business_name: "Demo Business"
+business_name: "Annapurna Grocery Group"
 
 firms:
-  - name: "Shree Ganesh Traders"
+  - name: "Shree Ganesh Grocers"
     short_code: "SG"
-    aliases: ["shree ganesh", "ganesh firm", "sg"]
-  - name: "Agarwal & Sons Kirana"
+    aliases: ["shree ganesh", "ganesh firm", "sg", "shree ganesh traders"]
+  - name: "Agarwal Family Kirana"
     short_code: "AS"
-    aliases: ["agarwal sons", "kirana", "as"]
-  - name: "Laxmi Wholesale"
+    aliases: ["agarwal sons", "kirana", "as", "agarwal & sons kirana"]
+  - name: "Laxmi Wholesale Mart"
     short_code: "LW"
-    aliases: ["laxmi", "lw"]
+    aliases: ["laxmi", "lw", "laxmi wholesale"]
 
 parties:
   - name: "Ram Agarwal"
@@ -127,6 +127,11 @@ parties:
     kind: "CUSTOMER"
     phone: "9822200006"
     aliases: []
+  - name: "Ramesh N"
+    locality: "College Road"
+    kind: "CUSTOMER"
+    phone: ""
+    aliases: ["ramesh n"]
   - name: "Balaji Mart"
     locality: "Ring Road"
     kind: "CUSTOMER"
@@ -241,28 +246,36 @@ products:
     aliases: ["udad dal"]
     packs: []
     opening_stock: { SG: 90, AS: 45, LW: 60 }
-  - name: "Rice Basmati"
+  - name: "Everyday Rice"
     category: "Rice"
     dimension: "MASS"
     display_unit: "kg"
     is_loose: true
-    aliases: ["chawal", "basmati chawal"]
+    aliases: ["chawal", "rice", "daily rice", "roz ka chawal"]
+    packs: [{ pack_code: "BAG", qty: 25, unit: "kg" }]
+    opening_stock: { SG: 600, AS: 300, LW: 450 }
+  - name: "Basmati Rice"
+    category: "Rice"
+    dimension: "MASS"
+    display_unit: "kg"
+    is_loose: true
+    aliases: ["basmati chawal", "basmati"]
     packs: [{ pack_code: "BAG", qty: 25, unit: "kg" }]
     opening_stock: { SG: 500, AS: 200, LW: 300 }
-  - name: "Rice Kolam"
+  - name: "Kolam Rice"
     category: "Rice"
     dimension: "MASS"
     display_unit: "kg"
     is_loose: true
-    aliases: ["chawal", "kolam chawal"]
+    aliases: ["kolam chawal", "kolam"]
     packs: [{ pack_code: "BAG", qty: 25, unit: "kg" }]
     opening_stock: { SG: 400, AS: 150, LW: 250 }
-  - name: "Rice Sona Masoori"
+  - name: "Sona Masoori Rice"
     category: "Rice"
     dimension: "MASS"
     display_unit: "kg"
     is_loose: true
-    aliases: ["chawal", "sona masoori"]
+    aliases: ["sona masoori chawal", "sona masoori"]
     packs: [{ pack_code: "BAG", qty: 25, unit: "kg" }]
     opening_stock: { SG: 350, AS: 125, LW: 200 }
   - name: "Sugar"

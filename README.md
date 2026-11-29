@@ -42,7 +42,7 @@ PostgreSQL 16 (operational + analytics schema)
 | Backend | FastAPI + SQLAlchemy 2 sync + Alembic migrations |
 | DB | PostgreSQL 16 with row-level security analytics views |
 | LLM | PydanticAI adapter (Gemini / OpenAI / Claude) — **optional** |
-| Speech | Google Cloud STT v2 (Chirp 2) — **optional** |
+| Speech | Google AI Studio Gemini Interactions API + Files API — **optional** |
 | Offline | Service worker (Workbox) + IndexedDB outbox sync |
 | Exports | CSV (built-in) + PDF (ReportLab) |
 | Reverse proxy | Caddy 2 |
@@ -57,9 +57,11 @@ All settings have safe defaults — the app boots without any API keys.
 |---|---|---|
 | `DATABASE_URL` | postgres://…@db:5432/ledgerflow | Postgres DSN |
 | `LLM_RUNTIME` | `auto` | `auto`, `fake`, `disabled` |
-| `LLM_INTENT_MODEL` | _(empty)_ | e.g. `gemini-1.5-flash`, `gpt-4o-mini` |
-| `GOOGLE_STT_PROJECT_ID` | _(empty)_ | Google Cloud project for STT |
-| `GOOGLE_APPLICATION_CREDENTIALS` | _(empty)_ | Path to service account JSON |
+| `LLM_INTENT_MODEL` | _(empty)_ | Intent model, e.g. `google:gemini-3.8-flash` |
+| `GEMINI_API_KEY` | _(empty)_ | Google AI Studio key for Gemini model and speech requests |
+| `GEMINI_STT_MODEL` | `gemini-3.5-transcribe` | Gemini transcription model |
+| `GEMINI_STT_LANGUAGES` | `hi-IN,en-IN` | Preferred transcription languages |
+| `GEMINI_STT_TIMEOUT_S` | `45` | Speech request timeout |
 | `SEED_DEMO` | `true` | Load demo products/parties on first boot |
 | `DEMO_USERNAME` | `demo` | Demo user login |
 | `DEMO_PASSWORD` | `demo1234` | Demo user password |
@@ -106,6 +108,8 @@ Utterance text
 
 LLM is **never** used for arithmetic, DB queries, or money calculations. All money is stored and computed in integer **paise** (1 ₹ = 100 paise).
 
+Unconfirmed drafts remain on Home for review. A transaction appears in History only after **Confirm & Save** succeeds.
+
 ---
 
 ## Phases Implemented
@@ -118,7 +122,7 @@ LLM is **never** used for arithmetic, DB queries, or money calculations. All mon
 | 3 | Sessions, ledger, audit | ✅ |
 | 4 | Intelligence pipeline (fast-path, shortlist, intent agent, grounding, translator) | ✅ |
 | 5 | Queries module (template queries + SQL agent) | ✅ |
-| 6 | Speech adapters (Google STT v2 REST) | ✅ |
+| 6 | Speech adapters (Google AI Studio Gemini) | ✅ |
 | 7 | Frontend React PWA (voice input, session cards, balances, inventory, history, settings) | ✅ |
 | 8 | Offline sync (IndexedDB outbox + POST /sync replay) | ✅ |
 | 9 | Exports (CSV + PDF via ReportLab) | ✅ |
