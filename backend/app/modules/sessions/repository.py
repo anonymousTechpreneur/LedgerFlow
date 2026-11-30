@@ -42,7 +42,7 @@ class SessionRepository:
             DraftSession.business_id == business_id,
         )
         if for_update:
-            stmt = stmt.with_for_update()
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
         return self._db.scalar(stmt)
 
     def create_session(
@@ -128,6 +128,7 @@ class SessionRepository:
             .where(
                 ClarificationRow.business_id == business_id,
                 ClarificationRow.auth_session_id == auth_session_id,
+                ClarificationRow.session_id.is_(None),
                 ClarificationRow.status == "OPEN",
             )
             .order_by(ClarificationRow.created_at.desc())
@@ -135,15 +136,16 @@ class SessionRepository:
         )
 
     def get_clarification(
-        self, business_id: UUID, clarification_id: UUID
+        self, business_id: UUID, clarification_id: UUID, for_update: bool = False
     ) -> ClarificationRow | None:
         """Fetch a clarification by id scoped to business_id."""
-        return self._db.scalar(
-            select(ClarificationRow).where(
-                ClarificationRow.id == clarification_id,
-                ClarificationRow.business_id == business_id,
-            )
+        stmt = select(ClarificationRow).where(
+            ClarificationRow.id == clarification_id,
+            ClarificationRow.business_id == business_id,
         )
+        if for_update:
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
+        return self._db.scalar(stmt)
 
     def cancel_open_clarifications(
         self,

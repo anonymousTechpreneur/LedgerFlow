@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 FILLER_WORDS: frozenset[str] = frozenset({"ji", "bhai", "bhaiya", "please", "haan ji", "hanji"})
 
 CONFIRM_PHRASES: frozenset[str] = frozenset(
@@ -48,8 +50,25 @@ PAYMENT_MODE_MAP: dict[str, str] = {
     "credit": "UDHAAR",
     "online": "DIGITAL",
     "upi": "DIGITAL",
+    "yupiai": "DIGITAL",
     "phonepe": "DIGITAL",
+    "phone pe": "DIGITAL",
+    "phon pe": "DIGITAL",
     "gpay": "DIGITAL",
+    "g pay": "DIGITAL",
+    "google pay": "DIGITAL",
+    "gugal pe": "DIGITAL",
     "paytm": "DIGITAL",
+    "bank": "DIGITAL",
+    "bank transfer": "DIGITAL",
+    "baimk tramsaphar": "DIGITAL",
+    "neft": "DIGITAL",
+    "qr": "DIGITAL",
     "digital": "DIGITAL",
+    "digitally": "DIGITAL",
 }
+
+
+def contains_negation(text: str) -> bool:
+    """Avoid choosing an option when its mention could be a rejection."""
+    return bool(re.search(r"\b(?:not|dont|don t|nahi|nahin|mat|no)\b", text))

@@ -23,7 +23,7 @@ from sqlglot import exp
 from sqlglot.errors import ParseError
 
 from app.core.config import Settings
-from app.core.errors import DomainError, LLMNotConfiguredError
+from app.core.errors import DomainError, LLMFailedError, LLMNotConfiguredError
 from app.core.logging import get_logger
 from app.modules.intelligence.ports import AgentRuntime, AgentTask
 from app.modules.queries.schemas import QueryResult
@@ -54,7 +54,9 @@ def _scope_sql(sql: str, firm_id: UUID) -> str:
     if query.find(exp.With) or query.find(exp.Into) or query.find(exp.Lock):
         raise DomainError("INVALID_SQL", "This query contains an unsupported SQL operation.")
     for function in query.find_all(exp.Func):
-        if isinstance(function, exp.Anonymous) or function.sql_name() not in _ALLOWED_FUNCTIONS:
+        if not isinstance(function, exp.Connector) and (
+            isinstance(function, exp.Anonymous) or function.sql_name() not in _ALLOWED_FUNCTIONS
+        ):
             raise DomainError("INVALID_SQL", "The query contains an unsupported function.")
     tables = list(query.find_all(exp.Table))
     if not tables:
@@ -93,9 +95,7 @@ class SqlAgentService:
     ) -> dict[str, Any]:
         """Translate *question* to analytics SQL, execute, and return rows."""
         if not self._settings.SQL_AGENT_ENABLED:
-            return QueryResult(
-                template=None, rows=[], total=0, meta={"error": "SQL agent disabled"}
-            ).model_dump()
+            raise LLMNotConfiguredError("Freeform questions require the SQL agent to be enabled.")
         if not self._runtime.is_configured("sql"):
             raise LLMNotConfiguredError("SQL agent")
 
@@ -104,17 +104,57 @@ class SqlAgentService:
             sql: str
             explanation: str = ""
 
-        task: AgentTask[SqlOutput] = AgentTask(
-            agent="sql",
-            system_prompt=sys_prompt,
-            user_prompt=question,
-            output_type=SqlOutput,
-            timeout_s=self._settings.LLM_TIMEOUT_S,
-            schema_retries=self._settings.LLM_SCHEMA_RETRIES,
-        )
-        agent_run = await self._runtime.run(task, business_id, run_id=run_id)
-        scoped_sql = _scope_sql(agent_run.output.sql, firm_id)
+        prompt = question
+        for attempt in range(2):
+            task: AgentTask[SqlOutput] = AgentTask(
+                agent="sql",
+                system_prompt=sys_prompt,
+                user_prompt=prompt,
+                output_type=SqlOutput,
+                timeout_s=self._settings.LLM_TIMEOUT_S,
+                schema_retries=self._settings.LLM_SCHEMA_RETRIES,
+            )
+            agent_run = await self._runtime.run(task, business_id, run_id=run_id)
+            sql = agent_run.output.sql.strip()
+            if not sql:
+                explanation = agent_run.output.explanation.strip()
+                if not explanation:
+                    raise LLMFailedError(
+                        "The AI did not provide a query or an answer. Please rephrase."
+                    )
+                return QueryResult(
+                    template=None, rows=[], total=0, meta={"assistant_answer": explanation},
+                ).model_dump()
+            try:
+                scoped_sql = _scope_sql(sql, firm_id)
+                rows, elapsed_ms = self._execute(scoped_sql, business_id)
+                break
+            except DomainError as exc:
+                if attempt or exc.code not in ("INVALID_SQL", "QUERY_FAILED"):
+                    raise
+                log.warning("sql_agent.retry", reason=exc.code)
+                prompt = (
+                    f"Original question:\n{question}\n\n"
+                    f"The previous SQL could not be validated or executed:\n{sql}\n"
+                    "Correct the SQL. Use only listed views and columns, and make all table "
+                    "aliases consistent. Return empty SQL if the question cannot be answered."
+                )
 
+        truncated = len(rows) > self._settings.SQL_AGENT_MAX_ROWS
+        rows = rows[:self._settings.SQL_AGENT_MAX_ROWS]
+        return QueryResult(
+            template=None,
+            rows=rows,
+            total=len(rows),
+            truncated=truncated,
+            meta={
+                "explanation": agent_run.output.explanation,
+                "elapsed_ms": elapsed_ms,
+                "generated_query": True,
+            },
+        ).model_dump()
+
+    def _execute(self, scoped_sql: str, business_id: UUID) -> tuple[list[dict[str, Any]], int]:
         try:
             with self._db.begin_nested():
                 self._db.execute(text("SET LOCAL ROLE lf_analytics"))
@@ -139,12 +179,4 @@ class SqlAgentService:
             raise DomainError(
                 "QUERY_FAILED", "The generated analytics query could not be executed."
             ) from exc
-        truncated = len(rows) > self._settings.SQL_AGENT_MAX_ROWS
-        rows = rows[:self._settings.SQL_AGENT_MAX_ROWS]
-        return QueryResult(
-            template=None,
-            rows=rows,
-            total=len(rows),
-            truncated=truncated,
-            meta={"explanation": agent_run.output.explanation, "elapsed_ms": elapsed_ms},
-        ).model_dump()
+        return rows, elapsed_ms

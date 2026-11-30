@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request
@@ -13,9 +14,11 @@ from app.modules.catalogue.service import CatalogueService
 from app.modules.ledger.read_service import LedgerReadService
 from app.modules.ledger.reversal_service import ReversalService
 from app.modules.ledger.schemas import (
+    DashboardView,
     OpeningBalanceRequest,
     PartyBalanceView,
     PartyStatementView,
+    ProductDetailView,
     ReverseRequest,
     StockAdjustmentRequest,
     StockRowView,
@@ -34,13 +37,27 @@ def _cat(request: Request) -> CatalogueService:
 def get_read_service(request: Request) -> LedgerReadService:
     """Resolve LedgerReadService."""
     c = request.app.state.container
-    return LedgerReadService(db=request.state.db, catalogue=_cat(request), clock=c.clock)
+    return LedgerReadService(
+        db=request.state.db, catalogue=_cat(request), clock=c.clock,
+        allow_negative_with_ack=c.settings.ALLOW_NEGATIVE_STOCK_WITH_ACK,
+    )
 
 
 def get_reversal_service(request: Request) -> ReversalService:
     """Resolve ReversalService."""
     c = request.app.state.container
     return ReversalService(db=request.state.db, clock=c.clock, catalogue=_cat(request))
+
+
+@router.get("/firms/{firm_id}/dashboard", response_model=DashboardView)
+def get_dashboard(
+    firm_id: UUID,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    svc: Annotated[LedgerReadService, Depends(get_read_service)],
+    day: date | None = None,
+) -> DashboardView:
+    """Return local-day activity and current balances and stock for a firm."""
+    return svc.get_dashboard(principal.business_id, firm_id, day)
 
 
 @router.get("/firms/{firm_id}/balances", response_model=list[PartyBalanceView])
@@ -79,6 +96,17 @@ def list_inventory(
 ) -> list[StockRowView]:
     """List per-firm inventory."""
     return svc.list_inventory(principal.business_id, firm_id, q=q, low_only=low)
+
+
+@router.get("/firms/{firm_id}/products/{product_id}", response_model=ProductDetailView)
+def get_product_detail(
+    firm_id: UUID,
+    product_id: UUID,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    svc: Annotated[LedgerReadService, Depends(get_read_service)],
+) -> ProductDetailView:
+    """Return a product's firm-scoped stock and price history."""
+    return svc.get_product_detail(principal.business_id, firm_id, product_id)
 
 
 @router.post("/firms/{firm_id}/opening-balances", response_model=TransactionView, status_code=201)

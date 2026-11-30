@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -60,6 +60,14 @@ class AskClarificationCmd(BaseModel):
     session_id: UUID | None = None
 
 
+class NavigateCmd(BaseModel):
+    """Return a known navigation destination without changing ledger data."""
+
+    destination: Literal["HOME", "BALANCES", "INVENTORY", "HISTORY", "REPORTS", "SETTINGS"]
+    party_id: UUID | None = None
+    product_id: UUID | None = None
+
+
 class RunQueryCmd(BaseModel):
     """Execute a deterministic query template."""
 
@@ -93,6 +101,7 @@ Command = (
     | CancelSessionCmd
     | ConfirmSessionCmd
     | AskClarificationCmd
+    | NavigateCmd
     | RunQueryCmd
     | RunFreeformQueryCmd
     | IgnoreCmd

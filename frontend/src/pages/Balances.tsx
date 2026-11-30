@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, Download } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { listBalances, listFirms, formatINR } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Card, EmptyState, Spinner, SectionHeader, Badge } from '../components/ui';
@@ -82,7 +83,8 @@ export function BalancesPage() {
         const isDebt = row.balance_paise > 0;
         const isDue  = row.balance_paise < 0;
         return (
-          <Card key={row.party_id} className="flex items-center justify-between px-4 py-3">
+          <Link key={row.party_id} to={`/balances/${encodeURIComponent(row.party_id)}`}>
+          <Card className="flex items-center justify-between px-4 py-3">
             <div>
               <p className="font-medium text-slate-900">{row.party_name}</p>
               {row.locality && <p className="text-xs text-slate-500">{row.locality}</p>}
@@ -96,6 +98,7 @@ export function BalancesPage() {
               </Badge>
             </div>
           </Card>
+          </Link>
         );
       })}
     </div>

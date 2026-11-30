@@ -68,7 +68,7 @@ def build_container(settings: Settings) -> Container:
             return FakeRuntime(settings)
     elif runtime_mode in ("pydantic_ai", "auto"):
         intent_model = settings.LLM_INTENT_MODEL.strip()
-        if not intent_model:
+        if not intent_model and not settings.LLM_LOCAL_MODEL.strip():
             # No model configured → disabled
             def runtime_factory(_db: Session) -> AgentRuntime:  # type: ignore[misc]
                 from app.modules.intelligence.runtime.disabled_runtime import DisabledRuntime
@@ -90,25 +90,23 @@ def build_container(settings: Settings) -> Container:
         from app.modules.queries.template_service import TemplateQueryService
 
         template_svc = TemplateQueryService(db, settings)
-        if settings.SQL_AGENT_ENABLED:
-            runtime = runtime_factory(db)
-            sql_svc = SqlAgentService(db, runtime, settings)
+        runtime = runtime_factory(db)
+        sql_svc = SqlAgentService(db, runtime, settings)
 
-            class _CombinedQueryService:
-                """Combined service: template + optional freeform SQL."""
+        class _CombinedQueryService:
+            """Combined service: template + optional freeform SQL."""
 
-                def run_template(
-                    self, business_id: Any, firm_id: Any, template: str, params: dict[str, Any]
-                ) -> dict[str, Any]:
-                    return template_svc.run_template(business_id, firm_id, template, params)
+            def run_template(
+                self, business_id: Any, firm_id: Any, template: str, params: dict[str, Any]
+            ) -> dict[str, Any]:
+                return template_svc.run_template(business_id, firm_id, template, params)
 
-                async def run_freeform(
-                    self, business_id: Any, firm_id: Any, question: str, run_id: Any = None
-                ) -> dict[str, Any]:
-                    return await sql_svc.run_freeform(business_id, firm_id, question, run_id)
+            async def run_freeform(
+                self, business_id: Any, firm_id: Any, question: str, run_id: Any = None
+            ) -> dict[str, Any]:
+                return await sql_svc.run_freeform(business_id, firm_id, question, run_id)
 
-            return _CombinedQueryService()
-        return template_svc
+        return _CombinedQueryService()
 
     return Container(
         settings=settings,

@@ -124,6 +124,10 @@ class Product(UUIDTimestampMixin, Base):
     is_loose: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     reorder_level_base: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    reference_purchase_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    reference_sale_paise: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    reference_price_unit: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reference_price_source: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class ProductPack(UUIDTimestampMixin, Base):

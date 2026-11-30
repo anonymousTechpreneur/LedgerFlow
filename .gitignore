@@ -159,6 +159,9 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+groq_key.txt
+.ollama/
+node_modules/
 
 # Conda environments
 conda-meta/

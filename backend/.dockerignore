@@ -1,0 +1,9 @@
+.env
+.env.*
+**/.env
+**/.env.*
+groq_key.txt
+**/groq_key.txt
+.venv
+**/__pycache__
+.pytest_cache

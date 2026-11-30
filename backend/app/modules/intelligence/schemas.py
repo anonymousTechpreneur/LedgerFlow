@@ -66,6 +66,12 @@ class AddItems(Strict):
     items: list[Item] = Field(min_length=1, max_length=20)
 
 
+class StartItem(Strict):
+    """Ask for the details of another item in the active order."""
+
+    type: Literal["START_ITEM"] = "START_ITEM"
+
+
 class EditLine(Strict):
     """Edit quantity, unit, rate, or product on an existing line."""
 
@@ -73,6 +79,7 @@ class EditLine(Strict):
     line_ref: LineRef
     field: Literal["quantity", "unit", "rate", "product"]
     from_value: Value | None = None
+    from_unit: str | None = Field(default=None, max_length=20)
     to_value: Value | None = None
     to_text: str | None = Field(default=None, max_length=60)
 
@@ -96,6 +103,7 @@ class SetPayments(Strict):
 
     type: Literal["SET_PAYMENTS"] = "SET_PAYMENTS"
     payments: list[Pay] = Field(min_length=1, max_length=3)
+    replace_all: bool = False
 
 
 class RecordMoney(Strict):
@@ -106,6 +114,40 @@ class RecordMoney(Strict):
     party: Mention | None = None
     amount: Value | None = None
     mode: Literal["CASH", "DIGITAL"] | None = None
+
+
+class CreateParty(Strict):
+    """Begin an explicitly confirmed new-party workflow."""
+
+    type: Literal["CREATE_PARTY"] = "CREATE_PARTY"
+
+
+class CreateProduct(Strict):
+    """Begin an explicitly confirmed new-product workflow."""
+
+    type: Literal["CREATE_PRODUCT"] = "CREATE_PRODUCT"
+
+
+class CreateFirm(Strict):
+    """Begin an explicitly confirmed new-firm workflow."""
+
+    type: Literal["CREATE_FIRM"] = "CREATE_FIRM"
+
+
+class Navigate(Strict):
+    """Navigate to one of the application's known screens."""
+
+    type: Literal["NAVIGATE"] = "NAVIGATE"
+    destination: Literal["HOME", "BALANCES", "INVENTORY", "HISTORY", "REPORTS", "SETTINGS"]
+    party: Mention | None = None
+    product: Mention | None = None
+
+
+class SwitchFirm(Strict):
+    """Request an explicitly chosen firm switch."""
+
+    type: Literal["SWITCH_FIRM"] = "SWITCH_FIRM"
+    firm: Mention | None = None
 
 
 class SessionControl(Strict):
@@ -162,6 +204,26 @@ class AnswerClarification(Strict):
     text: str | None = Field(default=None, max_length=80)
 
 
+class ClarificationInterpretation(Strict):
+    """Extract only the answer to an existing question, with spoken evidence."""
+
+    option_key: str | None = None
+    choice_source: str | None = Field(default=None, max_length=120)
+    value: Decimal | None = None
+    value_source: str | None = Field(default=None, max_length=40)
+    unit: str | None = Field(default=None, max_length=20)
+    text: str | None = Field(default=None, max_length=120)
+
+
+class DraftEditInterpretation(Strict):
+    """Proposed single-field draft edit with exact evidence from the request."""
+
+    field: Literal["quantity", "rate"] | None = None
+    field_source: str | None = Field(default=None, max_length=60)
+    value: Decimal | None = None
+    value_source: str | None = Field(default=None, max_length=40)
+
+
 class UndoLast(Strict):
     """Reverse the most recent posted transaction."""
 
@@ -185,11 +247,17 @@ class Unclear(Strict):
 Action = Annotated[
     CreateTransaction
     | AddItems
+    | StartItem
     | EditLine
     | RemoveLine
     | SetParty
     | SetPayments
     | RecordMoney
+    | CreateParty
+    | CreateProduct
+    | CreateFirm
+    | Navigate
+    | SwitchFirm
     | SessionControl
     | Query
     | Confirm

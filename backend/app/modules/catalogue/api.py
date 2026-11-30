@@ -88,6 +88,16 @@ def create_party(
     return svc.create_party(principal.business_id, body)
 
 
+@router.get("/parties/{party_id}", response_model=PartyView)
+def get_party(
+    party_id: UUID,
+    principal: Principal = Depends(get_current_principal),
+    svc: CatalogueService = Depends(get_catalogue_service),
+) -> PartyView:
+    """Fetch a party in the current business."""
+    return svc.get_party(principal.business_id, party_id)
+
+
 @router.patch("/parties/{party_id}", response_model=PartyView)
 def update_party(
     party_id: UUID,

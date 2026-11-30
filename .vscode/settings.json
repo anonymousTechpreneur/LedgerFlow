@@ -2,11 +2,18 @@
     "python.testing.pytestArgs": [
         "."
     ],
-    "python.testing.unittestEnabled": false,
-    "python.testing.pytestEnabled": true,
+    "python.testing.unittestEnabled": true,
+    "python.testing.pytestEnabled": false,
     "chat.agentHost.agentDebugLog.enabled": true,
     "github.copilot.chat.agentDebugLog.fileLogging.enabled": true,
     "rainbow_csv.enable_debug_logging": true,
     "chat.sessionSync.enabled": true,
-    "chat.agentHost.ahpJsonlLoggingEnabled": true
+    "chat.agentHost.ahpJsonlLoggingEnabled": true,
+    "python.testing.unittestArgs": [
+        "-v",
+        "-s",
+        ".",
+        "-p",
+        "*test*.py"
+    ]
 }

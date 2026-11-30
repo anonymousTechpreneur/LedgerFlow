@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import uuid
 from decimal import Decimal
 from pathlib import Path
@@ -143,6 +144,7 @@ def seed_demo_data(db: Session, settings: Settings, cipher: FieldCipher) -> bool
         )
 
     for pr_data in data["products"]:
+        prices = data.get("reference_prices", {}).get(pr_data["name"])
         prod = Product(
             id=uuid.uuid4(),
             business_id=biz.id,
@@ -153,6 +155,10 @@ def seed_demo_data(db: Session, settings: Settings, cipher: FieldCipher) -> bool
             display_unit=pr_data["display_unit"],
             is_loose=pr_data.get("is_loose", False),
             reorder_level_base=10 * _unit_factor(pr_data["display_unit"]),
+            reference_purchase_paise=parse_rupees(prices["buy"]) if prices else None,
+            reference_sale_paise=parse_rupees(prices["sell"]) if prices else None,
+            reference_price_unit=pr_data["display_unit"] if prices else None,
+            reference_price_source="DEMO" if prices else None,
         )
         db.add(prod)
         db.flush()
@@ -184,15 +190,65 @@ def seed_demo_data(db: Session, settings: Settings, cipher: FieldCipher) -> bool
     return True
 
 
+def add_demo_reference_prices(db: Session, settings: Settings) -> int:
+    """Add missing sample prices to the existing demo business without changing transactions."""
+    data: dict[str, Any] = yaml.safe_load(
+        (Path(__file__).parent / "demo.yaml").read_text(encoding="utf-8")
+    )
+    businesses = db.scalars(
+        select(Business).join(AppUser, AppUser.business_id == Business.id).where(
+            Business.name == data["business_name"],
+            AppUser.username == settings.DEMO_USERNAME,
+            AppUser.role == "OWNER",
+        )
+    ).all()
+    if len(businesses) != 1:
+        raise ValueError("Expected exactly one matching demo business and owner.")
+    business = businesses[0]
+    firm_codes = set(db.scalars(select(Firm.short_code).where(Firm.business_id == business.id)))
+    if not {firm["short_code"] for firm in data["firms"]}.issubset(firm_codes):
+        raise ValueError("The demo firms do not match the seed data.")
+    units = {product["name"]: product["display_unit"] for product in data["products"]}
+    updated = 0
+    for name, price in data.get("reference_prices", {}).items():
+        matches = db.scalars(select(Product).where(
+            Product.business_id == business.id, Product.name == name,
+        )).all()
+        if len(matches) != 1:
+            continue
+        product = matches[0]
+        if product.display_unit != units.get(name) or any(
+            value is not None for value in (
+                product.reference_purchase_paise, product.reference_sale_paise,
+                product.reference_price_unit, product.reference_price_source,
+            )
+        ):
+            continue
+        product.reference_purchase_paise = parse_rupees(price["buy"])
+        product.reference_sale_paise = parse_rupees(price["sell"])
+        product.reference_price_unit = product.display_unit
+        product.reference_price_source = "DEMO"
+        updated += 1
+    db.commit()
+    log.info("seed.reference_prices_added", products=updated)
+    return updated
+
+
 def main() -> None:
     """CLI entrypoint for seeding demo data."""
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--add-reference-prices", action="store_true")
+    args = parser.parse_args()
     settings = get_settings()
     secrets = load_or_generate_secrets(settings.DATA_DIR)
     cipher = FieldCipher(secrets.field_encryption_key)
     engine = create_db_engine(settings.DATABASE_URL)
     factory = create_session_factory(engine)
     with factory() as db:
-        seed_demo_data(db, settings, cipher)
+        if args.add_reference_prices:
+            add_demo_reference_prices(db, settings)
+        else:
+            seed_demo_data(db, settings, cipher)
     engine.dispose()
 
 

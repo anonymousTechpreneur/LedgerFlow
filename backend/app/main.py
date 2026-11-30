@@ -93,9 +93,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.get("/api/v1/capabilities")
     def capabilities() -> dict[str, object]:
         """Expose runtime feature availability without revealing secrets."""
-        llm_configured = bool(cfg.LLM_INTENT_MODEL.strip()) or cfg.LLM_RUNTIME == "fake"
-        gemini_stt_configured = bool(
-            cfg.GEMINI_API_KEY.get_secret_value().strip() and cfg.GEMINI_STT_MODEL.strip()
+        llm_configured = cfg.LLM_RUNTIME == "fake" or (
+            cfg.LLM_RUNTIME != "disabled"
+            and bool(cfg.LLM_INTENT_MODEL.strip() or cfg.LLM_LOCAL_MODEL.strip())
+            and (
+                bool(cfg.LLM_LOCAL_MODEL.strip())
+                or not cfg.LLM_INTENT_MODEL.startswith("groq:")
+                or bool(cfg.GROQ_API_KEY.get_secret_value().strip())
+            )
+        )
+        groq_stt_configured = bool(
+            cfg.GROQ_API_KEY.get_secret_value().strip() and cfg.GROQ_STT_MODEL.strip()
         )
         return {
             "app_env": cfg.APP_ENV,
@@ -103,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "llm": {
                 "configured": llm_configured,
                 "intent_model": cfg.LLM_INTENT_MODEL or None,
+                "local_model": cfg.LLM_LOCAL_MODEL or None,
                 "sql_agent": cfg.SQL_AGENT_ENABLED and llm_configured,
             },
             "speech": [
@@ -116,11 +125,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     "realtime": True,
                 },
                 {
-                    "id": "google_stt",
-                    "label": "Gemini AI Studio",
+                    "id": "groq_stt",
+                    "label": "Groq Whisper",
                     "mode": "audio_capture",
-                    "available": gemini_stt_configured,
-                    "reason": None if gemini_stt_configured else "Gemini API key not set",
+                    "available": groq_stt_configured,
+                    "reason": None if groq_stt_configured else "Groq API key or model not set",
                     "gives_confidence": False,
                     "realtime": False,
                 },

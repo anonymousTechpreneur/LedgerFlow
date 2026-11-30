@@ -2,7 +2,7 @@
 set -eu
 
 echo "Waiting for database..."
-uv run python -c "
+uv run --no-sync python -c "
 import time, sys
 from sqlalchemy import create_engine, text
 from app.core.config import get_settings
@@ -23,10 +23,10 @@ sys.exit(1)
 "
 
 echo "Running migrations..."
-uv run alembic upgrade head || true
+uv run --no-sync alembic upgrade head || true
 
 echo "Running seed check..."
-uv run python -m app.db.seed.loader || true
+uv run --no-sync python -m app.db.seed.loader || true
 
 echo "Starting API server..."
-exec uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips="${TRUSTED_PROXIES:-*}"
+exec uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips="${TRUSTED_PROXIES:-*}"

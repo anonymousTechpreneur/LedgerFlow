@@ -4,7 +4,8 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Search, AlertTriangle } from 'lucide-react';
-import { runQuery } from '../lib/api';
+import { Link } from 'react-router-dom';
+import { formatINR, runQuery } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Card, EmptyState, Spinner, SectionHeader, Badge } from '../components/ui';
 
@@ -13,6 +14,16 @@ interface StockRow {
   product_name: string;
   unit: string;
   quantity_base: number;
+  category?: string | null;
+  threshold_base?: number | null;
+  last_purchase_rate_paise?: number | null;
+  last_purchase_rate_unit?: string | null;
+  last_sale_rate_paise?: number | null;
+  last_sale_rate_unit?: string | null;
+  reference_purchase_paise?: number | null;
+  reference_sale_paise?: number | null;
+  reference_price_unit?: string | null;
+  reference_price_source?: string | null;
 }
 
 function formatQty(base: number, unit: string): string {
@@ -66,15 +77,30 @@ export function InventoryPage() {
 
       {isLoading && <div className="flex justify-center py-10"><Spinner size={32} /></div>}
       {error && <p className="text-sm text-red-600">Failed to load inventory.</p>}
-      {!isLoading && filtered.length === 0 && (
+      {!isLoading && !error && filtered.length === 0 && (
         <EmptyState icon="📦" title="No stock data" subtitle="Add transactions to see stock levels" />
       )}
 
       {filtered.map((row) => {
         const isNeg = row.quantity_base < 0;
+        const buy = row.last_purchase_rate_paise ?? row.reference_purchase_paise;
+        const sell = row.last_sale_rate_paise ?? row.reference_sale_paise;
+        const demoBuy = row.last_purchase_rate_paise == null && row.reference_price_source === 'DEMO';
+        const demoSell = row.last_sale_rate_paise == null && row.reference_price_source === 'DEMO';
         return (
-          <Card key={row.product_id} className="flex items-center justify-between px-4 py-3">
-            <p className="font-medium text-slate-900">{row.product_name}</p>
+          <Link key={row.product_id} to={`/inventory/${encodeURIComponent(row.product_id)}`} className="block">
+          <Card className="flex items-center justify-between px-4 py-3">
+            <div className="min-w-0">
+              <p className="font-medium text-slate-900">{row.product_name}</p>
+              <p className="text-xs text-slate-500">
+                {row.category || 'Uncategorized'}
+                {row.threshold_base ? ` · Reorder at ${formatQty(row.threshold_base, row.unit)}` : ''}
+              </p>
+              <p className="text-xs text-slate-500">
+                Buy {buy != null ? `${formatINR(buy)}/${demoBuy ? row.reference_price_unit : row.last_purchase_rate_unit}${demoBuy ? ' (demo)' : ''}` : '—'}
+                {' · '}Sell {sell != null ? `${formatINR(sell)}/${demoSell ? row.reference_price_unit : row.last_sale_rate_unit}${demoSell ? ' (demo)' : ''}` : '—'}
+              </p>
+            </div>
             <div className="text-right">
               <p className={`font-semibold ${isNeg ? 'text-red-600' : 'text-slate-900'}`}>
                 {formatQty(row.quantity_base, row.unit)}
@@ -82,6 +108,7 @@ export function InventoryPage() {
               {isNeg && <Badge variant="danger">Negative</Badge>}
             </div>
           </Card>
+          </Link>
         );
       })}
     </div>

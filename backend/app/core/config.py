@@ -41,10 +41,13 @@ class Settings(BaseSettings):
 
     # LLM and Agents
     LLM_RUNTIME: Literal["auto", "pydantic_ai", "fake", "disabled"] = "auto"
-    GEMINI_API_KEY: SecretStr = SecretStr("")
+    GROQ_API_KEY: SecretStr = SecretStr("")
+    LLM_LOCAL_MODEL: str = ""
+    OLLAMA_BASE_URL: str = "http://ollama:11434/v1"
+    LLM_LOCAL_TIMEOUT_S: float = 240.0
     LLM_INTENT_MODEL: str = ""
     LLM_SQL_MODEL: str = ""
-    LLM_TIMEOUT_S: float = 10.0
+    LLM_TIMEOUT_S: float = 30.0
     LLM_SCHEMA_RETRIES: int = 1
     LLM_MAX_CALLS_PER_UTTERANCE: int = 3
     LLM_MAX_CALLS_PER_MINUTE: int = 60
@@ -64,13 +67,12 @@ class Settings(BaseSettings):
     SHORTLIST_PARTIES: int = 10
 
     # Speech
-    SPEECH_INPUTS: str = "wispr_dictation,google_stt"
+    SPEECH_INPUTS: str = "wispr_dictation,groq_stt"
     SPEECH_DEFAULT: str = "wispr_dictation"
     STT_MAX_AUDIO_SECONDS: int = 30
     STT_MAX_AUDIO_BYTES: int = 2_000_000
-    GEMINI_STT_MODEL: str = "gemini-3.5-transcribe"
-    GEMINI_STT_LANGUAGES: str = "hi-IN,en-IN"
-    GEMINI_STT_TIMEOUT_S: float = 45.0
+    GROQ_STT_MODEL: str = "whisper-large-v3-turbo"
+    GROQ_STT_TIMEOUT_S: float = 45.0
     SPEAKER_VERIFIER: Literal["none"] = "none"
 
     # Web / Deploy
@@ -99,12 +101,6 @@ class Settings(BaseSettings):
     def speech_input_list(self) -> list[str]:
         """Return configured speech input identifiers."""
         return [item.strip() for item in self.SPEECH_INPUTS.split(",") if item.strip()]
-
-    @property
-    def gemini_stt_language_list(self) -> list[str]:
-        """Return configured Gemini STT language codes."""
-        return [item.strip() for item in self.GEMINI_STT_LANGUAGES.split(",") if item.strip()]
-
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

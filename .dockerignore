@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+**/.env
+**/.env.*
+groq_key.txt
+**/groq_key.txt
+**/node_modules
+**/.venv

@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.clock import Clock
 from app.core.errors import DomainError, NotFoundError
+from app.db.locks import acquire_firm_stock_lock
 from app.db.models import Firm, LedgerEntry, StockMovement, Transaction
 from app.domain.ledger_rules import EntryType, Posting, reversal_postings
 from app.modules.catalogue.service import CatalogueService
@@ -61,6 +62,7 @@ class ReversalService:
         if firm is None:
             raise NotFoundError("Firm not found.")
 
+        acquire_firm_stock_lock(self._db, orig.firm_id)
         now = self._clock.now_utc()
         txn_no = self._repo.next_txn_number(orig.firm_id, firm.short_code)
         rev_txn = Transaction(

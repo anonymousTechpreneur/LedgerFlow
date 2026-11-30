@@ -10,7 +10,11 @@ from indic_transliteration.sanscript import transliterate
 from rapidfuzz import fuzz
 
 _DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]+")
-_RUPEE_SYM_RE = re.compile(r"₹|\brs\.?\b", re.IGNORECASE)
+_RUPEE_SYM_RE = re.compile(r"₹|(?<![a-z])rs\.?(?![a-z])", re.IGNORECASE)
+_ATTACHED_UNIT_RE = re.compile(
+    r"(?<=\d)(?=(?:kgs?|gms?|grams?|ml|ltrs?|litres?|liters?|pcs?|pieces?)\b)",
+    re.IGNORECASE,
+)
 _DIGIT_COMMA_RE = re.compile(r"(?<=\d),(?=\d)")
 _PUNCT_RE = re.compile(r"[^\w\s.]")
 _DOT_NON_NUM_RE = re.compile(r"(?<!\d)\.|\.(?!\d)")
@@ -43,6 +47,7 @@ def normalize(text: str) -> str:
     s = _DIGIT_COMMA_RE.sub("", s)
     s = _transliterate_devanagari(s)
     s = s.lower()
+    s = _ATTACHED_UNIT_RE.sub(" ", s)
     s = _PUNCT_RE.sub(" ", s)
     s = _DOT_NON_NUM_RE.sub(" ", s)
     return _SPACE_RE.sub(" ", s).strip()

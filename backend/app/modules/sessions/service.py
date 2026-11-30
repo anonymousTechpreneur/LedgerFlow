@@ -10,11 +10,18 @@ from sqlalchemy.orm import Session
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.errors import NotFoundError, VersionConflictError
-from app.db.models import ClarificationRow, DraftSession, Party, StockMovement
+from app.db.models import (
+    ClarificationRow, DraftSession, Party, Product, StockMovement, Transaction, TransactionLine,
+    Utterance,
+)
 from app.domain.clarifications import Clarification, Option, ValueType
-from app.domain.draft import Draft, DraftOp, EntitySlot, MatchState, SetParty, TxnKind, apply_op
+from app.domain.draft import (
+    Draft, DraftOp, EntitySlot, MatchState, SetParty, TxnKind, UpdateLine, apply_op,
+)
 from app.domain.issues import Severity
+from app.domain.numbers_hi import extract_numbers
 from app.domain.session_states import SessionEvent, SessionStatus, next_status
+from app.domain.text import normalize
 from app.domain.validation import Evaluation, ValidationContext, evaluate
 from app.modules.catalogue.service import CatalogueService
 from app.modules.sessions.repository import SessionRepository
@@ -79,6 +86,10 @@ class SessionService:
         for op in all_ops:
             draft = apply_op(draft, op)
 
+        draft, defaults = self._apply_recent_prices(
+            business_id, firm_id, draft, {}, utterance_id,
+        )
+        all_ops.extend(defaults)
         ev = self.evaluate_draft(business_id, firm_id, draft)
         status = SessionStatus.READY if ev.ready else SessionStatus.DRAFT
         row = self._repo.create_session(
@@ -121,9 +132,16 @@ class SessionService:
             raise VersionConflictError(self._to_view(business_id, row).model_dump(mode="json"))
 
         draft = Draft.model_validate(row.draft)
+        previous_products = {
+            line.line_id: (line.product.id, line.product.state) for line in draft.lines
+        }
         for op in ops:
             draft = apply_op(draft, op)
 
+        draft, defaults = self._apply_recent_prices(
+            business_id, row.firm_id, draft, previous_products, utterance_id,
+        )
+        all_ops = [*ops, *defaults]
         ev = self.evaluate_draft(business_id, row.firm_id, draft)
         new_status = next_status(SessionStatus(row.status), SessionEvent.OP_APPLIED, ready=ev.ready)
         now = self._clock.now_utc()
@@ -133,9 +151,10 @@ class SessionService:
         row.status = new_status.value
         row.version += 1
         row.updated_at = now
+        self._repo.cancel_open_clarifications(business_id, row.id, None, now)
         self._repo.append_event(
             session_id=row.id,
-            ops=[op.model_dump(mode="json") for op in ops],
+            ops=[op.model_dump(mode="json") for op in all_ops],
             source=source,
             utterance_id=utterance_id,
             run_id=run_id,
@@ -143,6 +162,84 @@ class SessionService:
         )
         self._db.commit()
         return self._to_view(business_id, row, ev=ev)
+
+    def _apply_recent_prices(
+        self, business_id: UUID, firm_id: UUID, draft: Draft,
+        previous_products: dict[str, tuple[UUID | None, MatchState | None]],
+        utterance_id: UUID | None,
+    ) -> tuple[Draft, list[UpdateLine]]:
+        if draft.kind not in (TxnKind.SALE, TxnKind.PURCHASE):
+            return draft, []
+        if utterance_id is not None:
+            utterance = self._db.get(Utterance, utterance_id)
+            if utterance is not None:
+                text = normalize(utterance.text)
+                quantities = sum(
+                    line.quantity is not None and line.line_id not in previous_products
+                    for line in draft.lines
+                )
+                if len(extract_numbers(text)) > quantities or any(
+                    word in text.split() for word in ("rate", "price", "rupaye", "rupees", "daam")
+                ):
+                    uncertain: list[UpdateLine] = []
+                    for line in draft.lines:
+                        if (
+                            line.line_id not in previous_products and line.rate_paise is None
+                            and "rate" not in line.ungrounded
+                        ):
+                            op = UpdateLine(
+                                line_id=line.line_id, ungrounded=[*line.ungrounded, "rate"],
+                            )
+                            draft = apply_op(draft, op)
+                            uncertain.append(op)
+                    return draft, uncertain
+        defaults: list[UpdateLine] = []
+        for line in draft.lines:
+            product_id = line.product.id
+            if (
+                product_id is None or line.product.state not in (MatchState.CHOSEN, MatchState.VERIFIED)
+                or line.rate_paise is not None or "rate" in line.ungrounded
+                or previous_products.get(line.line_id) in (
+                    (product_id, MatchState.CHOSEN), (product_id, MatchState.VERIFIED),
+                )
+            ):
+                continue
+            price = self._db.execute(
+                select(TransactionLine.rate_paise, TransactionLine.rate_unit)
+                .join(Transaction, Transaction.id == TransactionLine.transaction_id)
+                .where(
+                    Transaction.business_id == business_id, Transaction.firm_id == firm_id,
+                    Transaction.kind == draft.kind.value, Transaction.status == "POSTED",
+                    TransactionLine.product_id == product_id,
+                )
+                .order_by(Transaction.confirmed_at.desc(), Transaction.id.desc(), TransactionLine.line_no.desc())
+                .limit(1)
+            ).first()
+            if price is not None:
+                op = UpdateLine(
+                    line_id=line.line_id, rate_paise=price.rate_paise, rate_unit=price.rate_unit,
+                    rate_source="last_sale" if draft.kind == TxnKind.SALE else "last_purchase",
+                )
+                draft = apply_op(draft, op)
+                defaults.append(op)
+            else:
+                product = self._db.scalar(select(Product).where(
+                    Product.id == product_id, Product.business_id == business_id,
+                    Product.reference_price_source == "DEMO",
+                ))
+                if product is not None:
+                    rate = (
+                        product.reference_sale_paise if draft.kind == TxnKind.SALE
+                        else product.reference_purchase_paise
+                    )
+                    if rate is not None and product.reference_price_unit:
+                        op = UpdateLine(
+                            line_id=line.line_id, rate_paise=rate,
+                            rate_unit=product.reference_price_unit, rate_source="demo_reference",
+                        )
+                        draft = apply_op(draft, op)
+                        defaults.append(op)
+        return draft, defaults
 
     def transition(
         self,
@@ -243,6 +340,7 @@ class SessionService:
                     qty_display=cl.qty_display if cl else None,
                     rate_paise=line.rate_paise,
                     rate_unit=line.rate_unit,
+                    rate_source=line.rate_source,
                     amount_paise=cl.amount_paise if cl else None,
                     issues=line_issues,
                 )

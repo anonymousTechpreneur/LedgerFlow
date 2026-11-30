@@ -9,7 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.domain.draft import Draft
+from app.domain.draft import Draft, TxnKind
 from app.domain.issues import Issue, IssueCode
 from app.domain.money import format_inr
 
@@ -84,8 +84,10 @@ def from_issue(
         mention = issue.data.get("mention") or ""
         if issue.code == IssueCode.PARTY_AMBIGUOUS:
             q = f"Which {mention}?" if mention else "Which party?"
+            options.append(Option(key="new", label="Create a new party", value="new"))
         else:
             q = f"Which {mention}?" if mention else "Which product?"
+            options.append(Option(key="new", label="Create a new product", value="new"))
         return Clarification(
             kind=ClarificationKind.CHOOSE_ONE, question=q, options=options, resume=base_resume
         )
@@ -94,13 +96,18 @@ def from_issue(
         target_id = issue.data.get("party_id") or issue.data.get("product_id")
         target_label = labels(UUID(target_id)) if target_id else ""
         mention = issue.data.get("mention") or ""
+        options = [
+            Option(key="yes", label=f"Yes, {target_label}", value=target_id),
+            Option(key="no", label="No, choose another", value="no"),
+        ]
+        if issue.code == IssueCode.PARTY_MATCH_UNVERIFIED:
+            options.append(Option(key="new", label="Create a new party", value="new"))
+        else:
+            options.append(Option(key="new", label="Create a new product", value="new"))
         return Clarification(
             kind=ClarificationKind.CONFIRM_MATCH,
             question=f'Did you mean "{target_label}" for "{mention}"?',
-            options=[
-                Option(key="yes", label=f"Yes, {target_label}", value=target_id),
-                Option(key="no", label="No, choose another", value="no"),
-            ],
+            options=options,
             resume={**base_resume, "type": "CONFIRM_MATCH", "target_id": target_id},
         )
 
@@ -121,9 +128,16 @@ def from_issue(
             resume={**base_resume, "line_id": line_id},
         )
 
+    if issue.code in (IssueCode.UNIT_MISSING, IssueCode.UNIT_UNKNOWN, IssueCode.UNIT_INCOMPATIBLE):
+        return Clarification(
+            kind=ClarificationKind.PROVIDE_VALUE,
+            question="What is the unit?",
+            expects=ValueType.TEXT,
+            resume=base_resume,
+        )
+
     if issue.code in (
         IssueCode.QTY_MISSING,
-        IssueCode.UNIT_MISSING,
         IssueCode.NON_INTEGRAL_QTY,
         IssueCode.UNGROUNDED_VALUE,
     ):
@@ -142,19 +156,32 @@ def from_issue(
             resume=base_resume,
         )
 
-    if issue.code in (IssueCode.PAYMENT_MISSING, IssueCode.PAYMENT_SHORT):
+    if issue.code in (
+        IssueCode.PAYMENT_MISSING, IssueCode.PAYMENT_SHORT, IssueCode.PAYMENT_EXCEEDS_TOTAL,
+    ):
         shortfall = issue.data.get("shortfall_paise")
         q = (
+            f"Payment exceeds the total by {format_inr(int(issue.data['excess_paise']))}. "
+            "Edit the order, or replace all payments with:"
+            if issue.code == IssueCode.PAYMENT_EXCEEDS_TOTAL else
             f"How to settle remaining {format_inr(int(shortfall))}?"
             if shortfall is not None
             else "How was this paid?"
         )
+        replacing = issue.code == IssueCode.PAYMENT_EXCEEDS_TOTAL
         opts = [
-            Option(key="CASH", label="Cash", value="CASH"),
-            Option(key="DIGITAL", label="Digital / UPI", value="DIGITAL"),
+            Option(key="CASH", label="Full total in cash" if replacing else "Cash", value="CASH"),
+            Option(
+                key="DIGITAL", label="Full total by digital / UPI" if replacing else "Digital / UPI",
+                value="DIGITAL",
+            ),
         ]
-        if draft.party.id is not None:
-            opts.append(Option(key="UDHAAR", label="Udhaar (Credit)", value="UDHAAR"))
+        if draft.party.id is not None and draft.kind in (TxnKind.SALE, TxnKind.PURCHASE):
+            opts.append(Option(
+                key="UDHAAR",
+                label="Full total as udhaar (credit)" if replacing else "Udhaar (Credit)",
+                value="UDHAAR",
+            ))
         return Clarification(
             kind=ClarificationKind.CHOOSE_ONE,
             question=q,

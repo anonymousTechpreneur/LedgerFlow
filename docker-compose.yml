@@ -20,6 +20,8 @@ services:
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://ledgerflow:ledgerflow@db:5432/ledgerflow}
       DATA_DIR: /data
+      LLM_LOCAL_MODEL: ${LLM_LOCAL_MODEL-qwen3.5:4b-q4_K_M}
+      OLLAMA_BASE_URL: http://ollama:11434/v1
     volumes:
       - apidata:/data
     depends_on:
@@ -29,6 +31,7 @@ services:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
       interval: 5s
       retries: 20
+      start_period: 2m
 
   web:
     build:
@@ -45,9 +48,25 @@ services:
 
   ollama:
     image: ollama/ollama
-    profiles: ["local-llm"]
+    restart: unless-stopped
+    gpus: all
+    environment:
+      OLLAMA_CONTEXT_LENGTH: 16384
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:--1}
     volumes:
-      - ollama:/root/.ollama
+      - ${OLLAMA_MODELS_DIR:-./.ollama}:/root/.ollama
+
+  ollama-init:
+    image: ollama/ollama
+    depends_on:
+      - ollama
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+      MODEL: ${LLM_LOCAL_MODEL-qwen3.5:4b-q4_K_M}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'if [ -n "$$MODEL" ]; then until ollama list >/dev/null 2>&1; do sleep 2; done; ollama show "$$MODEL" >/dev/null 2>&1 || ollama pull "$$MODEL"; case "$$MODEL" in qwen3:*|qwen3.5:*) ollama run "$$MODEL" --think=false "Reply only OK." >/dev/null ;; *) ollama run "$$MODEL" "Reply only OK." >/dev/null ;; esac; fi'
+    restart: on-failure
 
   backup:
     build: ./deploy/backup
@@ -69,5 +88,4 @@ services:
 volumes:
   pgdata: {}
   apidata: {}
-  ollama: {}
   backups: {}

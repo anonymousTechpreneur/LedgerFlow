@@ -66,11 +66,14 @@ class CatalogueService:
             raise NotFoundError("Firm not found.")
         return self._firm_view(firm)
 
-    def create_firm(self, business_id: UUID, req: FirmCreate) -> FirmView:
+    def create_firm(
+        self, business_id: UUID, req: FirmCreate, *, commit: bool = True,
+    ) -> FirmView:
         """Create a new firm and bump match index."""
         firm = self._repo.create_firm(business_id, req.name, req.short_code, req.aliases)
-        self._db.commit()
-        self._cache.bump_version(business_id)
+        if commit:
+            self._db.commit()
+            self._cache.bump_version(business_id)
         return self._firm_view(firm)
 
     def update_firm(self, business_id: UUID, firm_id: UUID, req: FirmUpdate) -> FirmView:
@@ -94,7 +97,16 @@ class CatalogueService:
         """List active parties for a business."""
         return [self._party_view(p) for p in self._repo.list_parties(business_id, q=q, kind=kind)]
 
-    def create_party(self, business_id: UUID, req: PartyCreate) -> PartyView:
+    def get_party(self, business_id: UUID, party_id: UUID) -> PartyView:
+        """Fetch a business-scoped party with its masked contact details."""
+        party = self._repo.get_party(business_id, party_id)
+        if party is None:
+            raise NotFoundError("Party not found.")
+        return self._party_view(party)
+
+    def create_party(
+        self, business_id: UUID, req: PartyCreate, *, commit: bool = True
+    ) -> PartyView:
         """Create a party with encrypted phone/notes."""
         phone = (req.phone or "").strip()
         party = self._repo.create_party(
@@ -107,9 +119,16 @@ class CatalogueService:
             notes_enc=self._cipher.encrypt(req.notes) if req.notes else None,
             aliases=req.aliases,
         )
-        self._db.commit()
-        self._cache.bump_version(business_id)
+        if commit:
+            self._db.commit()
+            self.invalidate_match_index(business_id)
+        else:
+            self._db.flush()
         return self._party_view(party)
+
+    def invalidate_match_index(self, business_id: UUID) -> None:
+        """Invalidate the index after a deferred catalogue write is committed."""
+        self._cache.bump_version(business_id)
 
     def update_party(self, business_id: UUID, party_id: UUID, req: PartyUpdate) -> PartyView:
         """Update a party and bump match index."""
@@ -150,7 +169,9 @@ class CatalogueService:
         packs_map = self._repo.list_packs_for_products([p.id for p in products])
         return [self._product_view(p, packs_map.get(p.id, [])) for p in products]
 
-    def create_product(self, business_id: UUID, req: ProductCreate) -> ProductView:
+    def create_product(
+        self, business_id: UUID, req: ProductCreate, *, commit: bool = True
+    ) -> ProductView:
         """Create a new product."""
         prod = self._repo.create_product(
             business_id=business_id,
@@ -162,8 +183,11 @@ class CatalogueService:
             reorder_level_base=req.reorder_level_base,
             aliases=req.aliases,
         )
-        self._db.commit()
-        self._cache.bump_version(business_id)
+        if commit:
+            self._db.commit()
+            self.invalidate_match_index(business_id)
+        else:
+            self._db.flush()
         return self._product_view(prod, [])
 
     def update_product(

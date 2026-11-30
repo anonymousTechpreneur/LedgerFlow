@@ -117,6 +117,10 @@ class LLMFailedError(LedgerFlowError):
         super().__init__(code="LLM_FAILED", message=message, http_status=502, details=details)
 
 
+class LLMUnavailableError(LLMFailedError):
+    """A model endpoint or model is unavailable, rather than producing invalid output."""
+
+
 class SpeechNotConfiguredError(LedgerFlowError):
     """Requested speech-to-text adapter has no credentials configured (HTTP 503)."""
 

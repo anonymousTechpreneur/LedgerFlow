@@ -57,6 +57,7 @@ class SessionLineView(BaseModel):
     qty_display: str | None
     rate_paise: int | None
     rate_unit: str | None
+    rate_source: str | None = None
     amount_paise: int | None
     issues: list[dict[str, Any]] = Field(default_factory=list)
 

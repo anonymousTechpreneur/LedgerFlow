@@ -2,13 +2,14 @@
  * Bottom navigation bar for the PWA shell.
  */
 import { NavLink } from 'react-router-dom';
-import { Home, BookOpen, Package, History, Settings } from 'lucide-react';
+import { Home, BookOpen, Package, History, Settings, ChartNoAxesCombined } from 'lucide-react';
 
 const NAV = [
   { to: '/',          icon: Home,      label: 'Home' },
   { to: '/balances',  icon: BookOpen,  label: 'Ledger' },
   { to: '/inventory', icon: Package,   label: 'Stock' },
   { to: '/history',   icon: History,   label: 'History' },
+  { to: '/reports',   icon: ChartNoAxesCombined, label: 'Reports' },
   { to: '/settings',  icon: Settings,  label: 'Settings' },
 ];
 

@@ -6,13 +6,13 @@ import asyncio
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile, status
-from google.genai import errors
+from groq import APIConnectionError, APIError, APIStatusError
 from pydantic import ValidationError
 
 from app.core.logging import get_logger
 from app.modules.auth.api import get_current_principal
 from app.modules.auth.schemas import Principal
-from app.modules.speech.gemini_stt import GeminiSTTClient, GeminiSTTError
+from app.modules.speech.groq_stt import GroqSTTClient, GroqSTTError
 
 router = APIRouter(prefix="/api/v1/firms/{firm_id}", tags=["speech"])
 log = get_logger(__name__)
@@ -25,7 +25,7 @@ async def transcribe_audio(
     file: UploadFile,
     principal: Principal = Depends(get_current_principal),
 ) -> dict[str, object]:
-    """Transcribe uploaded audio (WAV/OGG/WEBM) with Gemini AI Studio.
+    """Transcribe uploaded audio (WAV/OGG/WEBM) with Groq Whisper.
 
     Returns transcript text with nullable confidence and language metadata.
     Max audio size controlled by STT_MAX_AUDIO_BYTES setting.
@@ -51,29 +51,42 @@ async def transcribe_audio(
     if not audio_bytes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty audio file.")
 
-    client = GeminiSTTClient(settings)
+    client = GroqSTTClient(settings)
     if not client.is_configured:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Gemini transcription is not configured. Set GEMINI_API_KEY.",
+            detail="Groq transcription is not configured. Set GROQ_API_KEY.",
         )
 
     mime = file.content_type.split(";", 1)[0] if file.content_type else "audio/wav"
     try:
         result = await asyncio.to_thread(client.transcribe, audio_bytes, mime)
-    except errors.APIError as exc:
-        log.warning("gemini_stt.api_error", status_code=exc.code)
+    except APIStatusError as exc:
+        log.warning("groq_stt.api_error", status_code=exc.status_code)
+        if exc.status_code == 429:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Groq transcription rate limit reached. Wait and retry.",
+            ) from exc
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gemini transcription failed. Check the API key, model, and API access.",
+            detail="Groq transcription failed. Check the API key, model, and API access.",
+        ) from exc
+    except (APIError, APIConnectionError) as exc:
+        log.warning("groq_stt.api_error", error_type=type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Groq transcription failed. Check the API key, model, and API access.",
         ) from exc
     except ValidationError as exc:
-        log.error("gemini_stt.schema_error", error_type=type(exc).__name__)
+        log.error("groq_stt.schema_error", error_type=type(exc).__name__)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="Gemini transcription request or response was invalid. Check the model configuration.",
+            detail=(
+                "Groq transcription request or response was invalid. Check the model configuration."
+            ),
         ) from exc
-    except GeminiSTTError as exc:
+    except GroqSTTError as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(exc),

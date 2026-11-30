@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.domain.draft import PaymentPart
 
@@ -104,6 +104,74 @@ class StockRowView(BaseModel):
     low_stock: bool
 
 
+class StockMovementView(BaseModel):
+    """One recorded stock change."""
+
+    id: UUID
+    transaction_id: UUID | None
+    txn_no: str | None
+    reason: str
+    qty_base_signed: int
+    qty_display: str
+    created_at: datetime
+
+
+class ProductPriceView(BaseModel):
+    """Recorded price on a transaction line, not an inferred current price."""
+
+    transaction_id: UUID
+    txn_no: str
+    kind: str
+    status: str
+    party_name: str | None
+    entered_qty: str
+    entered_unit: str
+    rate_paise: int
+    rate_unit: str
+    confirmed_at: datetime
+
+
+class ProductDetailView(BaseModel):
+    """Product information and firm-scoped stock and transaction history."""
+
+    id: UUID
+    firm_name: str
+    name: str
+    category: str | None
+    display_unit: str
+    is_loose: bool
+    is_active: bool
+    qty_base: int
+    qty_display: str
+    reorder_level_base: int
+    reorder_level_display: str
+    reference_purchase_paise: int | None = None
+    reference_sale_paise: int | None = None
+    reference_price_unit: str | None = None
+    reference_price_source: str | None = None
+    movements: list[StockMovementView]
+    movements_truncated: bool
+    prices: list[ProductPriceView]
+    prices_truncated: bool
+
+
+class DashboardView(BaseModel):
+    """Firm activity for a local calendar day and current business position."""
+
+    firm_id: UUID
+    firm_name: str
+    date: date
+    sales_paise: int
+    purchases_paise: int
+    received_paise: int
+    paid_paise: int
+    receivable_paise: int
+    payable_paise: int
+    product_count: int
+    low_stock_count: int
+    recent_transactions: list[TransactionSummary]
+
+
 class OpeningBalanceRequest(BaseModel):
     """Record an opening balance for a party in a firm."""
 
@@ -116,10 +184,20 @@ class StockAdjustmentRequest(BaseModel):
     """Record a manual stock adjustment (IN or OUT)."""
 
     product_id: UUID
-    quantity: str
-    unit: str
+    quantity: str = Field(pattern=r"^(?:\d{1,15}(?:\.\d{1,4})?|\.\d{1,4})$")
+    unit: str = Field(min_length=1, max_length=20)
     direction: str = Field(pattern="^(IN|OUT)$")
     reason: str = Field(min_length=1, max_length=200)
+    client_request_id: UUID | None = None
+    acknowledge_negative: bool = False
+
+    @field_validator("unit", "reason")
+    @classmethod
+    def strip_nonempty(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be blank.")
+        return value
 
 
 class ReverseRequest(BaseModel):

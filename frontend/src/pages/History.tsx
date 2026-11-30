@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Download } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { runQuery, formatINR } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { Card, EmptyState, Spinner, SectionHeader, Badge } from '../components/ui';
@@ -68,7 +69,8 @@ export function HistoryPage() {
       )}
 
       {rows.map((row) => (
-        <Card key={row.txn_id} className="flex items-center justify-between px-4 py-3">
+        <Link key={row.txn_id} to={`/transactions/${encodeURIComponent(row.txn_id)}`}>
+        <Card className="flex items-center justify-between px-4 py-3">
           <div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs text-slate-500">{row.txn_no}</span>
@@ -82,6 +84,7 @@ export function HistoryPage() {
             <p className="text-xs text-slate-500">{row.txn_date}</p>
           </div>
         </Card>
+        </Link>
       ))}
     </div>
   );

@@ -2,13 +2,14 @@
  * Dexie (IndexedDB) database for offline cache and sync outbox.
  */
 import Dexie, { type Table } from 'dexie';
+import type { UtteranceRequest } from './api';
 
 export interface PendingOp {
   id?: number;              // auto-increment
   createdAt: number;        // Date.now()
   firmId: string;
   clientRequestId: string;
-  payload: object;          // UtteranceRequest body
+  payload: UtteranceRequest;
   retries: number;
 }
 

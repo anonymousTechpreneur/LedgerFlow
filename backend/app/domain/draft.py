@@ -59,6 +59,7 @@ class DraftLine(BaseModel):
     unit: str | None = None
     rate_paise: int | None = None
     rate_unit: str | None = None
+    rate_source: Literal["last_sale", "last_purchase", "demo_reference"] | None = None
     ungrounded: list[str] = Field(default_factory=list)
 
 
@@ -110,6 +111,7 @@ class UpdateLine(BaseModel):
     unit: str | None = None
     rate_paise: int | None = None
     rate_unit: str | None = None
+    rate_source: Literal["last_sale", "last_purchase", "demo_reference"] | None = None
     ungrounded: list[str] | None = None
 
 
@@ -197,6 +199,10 @@ def _apply_update_line(draft: Draft, op: UpdateLine) -> None:
     idx = _find_line_index(draft.lines, op.line_id)
     line = draft.lines[idx]
     if op.product is not None:
+        if line.product.id is not None and op.product.id != line.product.id:
+            line.rate_paise = None
+            line.rate_unit = None
+            line.rate_source = None
         line.product = op.product
     if op.quantity is not None:
         line.quantity = op.quantity
@@ -204,6 +210,7 @@ def _apply_update_line(draft: Draft, op: UpdateLine) -> None:
         line.unit = op.unit
     if op.rate_paise is not None:
         line.rate_paise = op.rate_paise
+        line.rate_source = op.rate_source
     if op.rate_unit is not None:
         line.rate_unit = op.rate_unit
     if op.ungrounded is not None:
