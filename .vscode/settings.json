@@ -15,5 +15,6 @@
         ".",
         "-p",
         "*test*.py"
-    ]
+    ],
+    "python.terminal.useEnvFile": true
 }
